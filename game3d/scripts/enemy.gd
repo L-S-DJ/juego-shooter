@@ -23,7 +23,8 @@ var attack_range := 1.7
 var cooldown := 1.0
 var score := 10
 var target                              # player.gd
-var nav                                 # world.gd (rutas entre zonas)
+var nav                                 # world.gd (campo de flujo)
+var last_crit := false                  # el último golpe recibido fue crítico (paga Brasas extra)
 var dead := false
 
 var _cd := 0.0
@@ -164,13 +165,11 @@ func _physics_process(delta: float) -> void:
 	to.y = 0
 	var dist := to.length()
 	var dir := to / maxf(dist, 0.001)
-	if nav != null:
-		# Si el jugador está en otra zona, caminar hacia la puerta que toca.
-		var goal: Vector3 = nav.route(global_position, target.global_position)
-		var tg := goal - global_position
-		tg.y = 0
-		if tg.length() > 0.05:
-			dir = tg.normalized()
+	if nav != null and dist > 2.5:
+		# Bajar por el campo de flujo: rodea obstáculos y sigue los senderos y puertas.
+		var fd: Vector3 = nav.flow_dir(global_position)
+		if fd != Vector3.ZERO:
+			dir = fd
 
 	# Separación entre criaturas
 	var sep := Vector3.ZERO

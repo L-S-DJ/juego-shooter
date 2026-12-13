@@ -1,32 +1,61 @@
 extends Node3D
 ## Mapa 1 · Bosque tenebroso. Se construye por código al iniciar.
-## v0.4a: 5 zonas separadas por empalizadas; las puertas se abren con Brasas.
+## v0.4a2: claros irregulares unidos por senderos curvos (ramificaciones), bosque cerrado
+## entre ellos, puertas de pago, estructuras con compras y navegación por campo de flujo.
+##
+## Rejilla: celdas de CELL m sobre [-60, 60]. walk = transitable por trazado, blocked = ocupada
+## por un objeto, cell_zone = zona de la celda. El campo de flujo se recalcula desde el jugador
+## cada FLOW_EVERY s y los enemigos bajan por él (flow_dir).
 
 const Mats := preload("res://scripts/materials.gd")
 const Settings := preload("res://scripts/settings.gd")
 const Items := preload("res://scripts/items.gd")
 
-const HALF := 60.0           # media anchura del área jugable
-const POND_POS := Vector3(40, 0, 4)
-const POND_R := 9.0
-const EDGE := 20.0           # el claro central va de -EDGE a +EDGE en X y Z
-const DOOR_W := 5.0
+const HALF := 60.0
+const CELL := 1.5
+const N := 80                         # celdas por lado (80 × 1,5 = 120 m)
+const FLOW_EVERY := 0.2
+const POND_POS := Vector3(40, 0, 2)
+const POND_R := 6.5
 
-## Zonas: 0 claro (centro), 1 oeste, 2 este, 3 norte (z<0), 4 sur (z>0).
-## "dir" apunta del claro hacia la zona; la puerta está en dir * EDGE.
+## Zonas compradas con Brasas. La 0 es gratis.
 const ZONES := [
-	{"name": "Claro inicial", "price": 0, "dir": Vector3.ZERO},
-	{"name": "Sendero de troncos", "price": 750, "dir": Vector3(-1, 0, 0)},
-	{"name": "Orilla del estanque", "price": 1000, "dir": Vector3(1, 0, 0)},
-	{"name": "Cabaña del leñador", "price": 1250, "dir": Vector3(0, 0, -1)},
-	{"name": "Cementerio de raíces", "price": 1500, "dir": Vector3(0, 0, 1)},
+	{"name": "Claro inicial", "price": 0},
+	{"name": "Sendero de troncos", "price": 750},
+	{"name": "Campamento de leñadores", "price": 1000},
+	{"name": "Orilla del estanque", "price": 1000},
+	{"name": "Carretera vieja", "price": 1250},
+	{"name": "Cabaña del leñador", "price": 1500},
+	{"name": "Cementerio de raíces", "price": 1500},
+	{"name": "Atajo del bosque", "price": 750},
 ]
 
-## Armas de pared: arma, precio, posición (pegada a la empalizada) y hacia dónde mira el cartel.
-const WALL_BUYS := [
-	{"weapon": "shotgun", "price": 500, "pos": Vector3(-9, 0, -19.4), "face": Vector3(0, 0, 1)},
-	{"weapon": "smg", "price": 1000, "pos": Vector3(9, 0, 19.4), "face": Vector3(0, 0, -1)},
-	{"weapon": "rifle", "price": 1200, "pos": Vector3(20.6, 0, -11), "face": Vector3(1, 0, 0)},
+## Claros: [centro, radio, zona]
+const CLEARINGS := [
+	[Vector2(0, 0), 13.0, 0],
+	[Vector2(-27, 8), 6.0, 1],
+	[Vector2(-44, -12), 12.0, 2],
+	[Vector2(36, 0), 13.0, 3],
+	[Vector2(50, -24), 8.0, 5],
+	[Vector2(-2, 40), 14.0, 6],
+]
+
+## Senderos: [zona, ancho, puntos]. El orden importa: una celda toma la zona del primer
+## elemento que la contiene (claros primero, luego senderos en este orden).
+const PATHS := [
+	[1, 7.0, [Vector2(-12, 2), Vector2(-20, 7), Vector2(-27, 8), Vector2(-35, 2), Vector2(-40, -4)]],
+	[3, 7.0, [Vector2(12, -1), Vector2(20, -5), Vector2(24, -3)]],
+	[4, 11.0, [Vector2(-32, -41), Vector2(-10, -44), Vector2(10, -41), Vector2(30, -43), Vector2(42, -40)]],
+	[4, 7.0, [Vector2(1, -12), Vector2(5, -24), Vector2(3, -34), Vector2(4, -41)]],
+	[5, 6.0, [Vector2(42, -40), Vector2(47, -31)]],
+	[6, 7.0, [Vector2(0, 12), Vector2(-5, 22), Vector2(-3, 28)]],
+	[7, 6.0, [Vector2(-42, -22), Vector2(-38, -32), Vector2(-33, -37)]],
+]
+
+## Puertas: [sendero, desde el final, zona que abre]
+const GATES := [
+	[0, false, 1], [0, true, 2], [1, false, 3], [3, false, 4],
+	[4, false, 5], [5, false, 6], [6, false, 7], [6, true, 7],
 ]
 
 var rng := RandomNumberGenerator.new()
@@ -37,13 +66,24 @@ var fog_origins: Array[Vector3] = []
 var loot_points: Array[Vector3] = []
 var spawn_points: Array[Vector3] = []
 var spawn_zones: Array[int] = []
-var zone_open: Array[bool] = [true, false, false, false, false]
-## Compras en el mapa: {"type": "door"|"wall", "pos", "price", "zone" | "weapon", "node"}
+var zone_open: Array[bool] = [true, false, false, false, false, false, false, false]
+## Compras del mapa: {"type": "door"|"wall"|"trunk"|"ammo"|"heal"|"search", "pos", "price", ...}
 var buyables: Array[Dictionary] = []
-var _gates: Dictionary = {}  # zona -> StaticBody3D de la puerta
-var _blocked: Array = []     # [Vector3 pos, float radio] para no solapar objetos
+var gate_points: Array[Vector3] = []
+var flow_target: Node3D = null        # el jugador (lo asigna main.gd)
+
+var walk := PackedByteArray()
+var blocked := PackedByteArray()
+var cell_zone := PackedInt32Array()
+var flow := PackedInt32Array()
+var _gates: Dictionary = {}           # zona -> Array de StaticBody3D
+var _flow_t := 0.0
 var _t := 0.0
 var _flicker := FastNoiseLite.new()
+var _tree_xf: Array[Transform3D] = []
+var _labels: Array[Label3D] = []      # carteles de precio: solo se ven cerca del jugador
+var _label_t := 0.0
+var _bush_xf: Array[Transform3D] = []
 
 
 func build() -> void:
@@ -53,21 +93,21 @@ func build() -> void:
 	_moon()
 	_ground()
 	_bounds()
-	_spawns()
-	_palisades()
-	_wall_buys()
+	_layout()
+	_boundary_collision()
+	_gates_build()
 	_pond()
-	_block(Vector3.ZERO, 7.0)
-	_cabin(Vector3(0, 0, -44))
-	_graves(Vector3(0, 0, 42))
-	_burning_trees(14)
-	_trees(120, 6.0, HALF - 3.0, true)
-	_trees(80, HALF - 1.0, HALF + 10.0, false)
-	_rocks(34)
-	_logs(10)
-	_logs_in_west(7)
+	_road_surface()
+	_decorate()
+	_forest()
+	_burning_trees(12)
+	_scatter_rocks_and_logs()
 	_fog_volumes()
+	_clearing_lights()
+	_reachable_from_start()
+	_spawns()
 	_points()
+	flow.fill(-1)
 
 
 func _process(delta: float) -> void:
@@ -81,7 +121,664 @@ func _process(delta: float) -> void:
 		fog_volumes[i].position = o + Vector3(sin(_t * 0.05 + i) * 6.0, 0, cos(_t * 0.04 + i * 1.7) * 6.0)
 
 
-# ------------------------------------------------------------------ entorno
+func _physics_process(delta: float) -> void:
+	_label_t -= delta
+	if _label_t <= 0.0 and flow_target != null and is_instance_valid(flow_target):
+		_label_t = 0.25
+		var pp := flow_target.global_position
+		for l in _labels:
+			if is_instance_valid(l):
+				l.visible = l.global_position.distance_to(pp) < 16.0
+	_flow_t -= delta
+	if _flow_t <= 0.0 and flow_target != null and is_instance_valid(flow_target):
+		_flow_t = FLOW_EVERY
+		compute_flow(flow_target.global_position)
+
+
+# ------------------------------------------------------------------ rejilla
+func cell_of(p: Vector3) -> int:
+	var x := int(floor((p.x + HALF) / CELL))
+	var z := int(floor((p.z + HALF) / CELL))
+	if x < 0 or z < 0 or x >= N or z >= N:
+		return -1
+	return z * N + x
+
+
+func cell_center(c: int) -> Vector3:
+	return Vector3(-HALF + (float(c % N) + 0.5) * CELL, 0.0, -HALF + (float(c / N) + 0.5) * CELL)
+
+
+func passable(c: int) -> bool:
+	return c >= 0 and walk[c] == 1 and blocked[c] == 0 and zone_open[cell_zone[c]]
+
+
+func zone_of(p: Vector3) -> int:
+	var c := cell_of(p)
+	if c < 0 or walk[c] == 0:
+		return -1
+	return cell_zone[c]
+
+
+func is_open_at(p: Vector3) -> bool:
+	var z := zone_of(p)
+	return z >= 0 and zone_open[z]
+
+
+static func _dist_poly(p: Vector2, pts: Array) -> float:
+	var best := INF
+	for i in pts.size() - 1:
+		var q := Geometry2D.get_closest_point_to_segment(p, pts[i], pts[i + 1])
+		best = minf(best, p.distance_to(q))
+	return best
+
+
+## Zona del trazado en p (o -1 si es bosque). skip_path ignora un sendero (para ubicar puertas).
+func _region_zone(p: Vector2, skip_path: int = -1) -> int:
+	for cl in CLEARINGS:
+		if p.distance_to(cl[0]) < float(cl[1]):
+			return cl[2]
+	for i in PATHS.size():
+		if i == skip_path:
+			continue
+		if _dist_poly(p, PATHS[i][2]) < float(PATHS[i][1]) * 0.5:
+			return PATHS[i][0]
+	return -1
+
+
+func _layout() -> void:
+	walk.resize(N * N)
+	blocked.resize(N * N)
+	cell_zone.resize(N * N)
+	flow.resize(N * N)
+	for c in N * N:
+		var cc := cell_center(c)
+		var z := _region_zone(Vector2(cc.x, cc.z))
+		walk[c] = 1 if z >= 0 else 0
+		blocked[c] = 0
+		cell_zone[c] = maxi(z, 0)
+		flow[c] = -1
+
+
+## Marca celdas ocupadas en un círculo (los enemigos rodean el objeto).
+func _block(pos: Vector3, r: float) -> void:
+	var rr := r + 0.35
+	var c0 := cell_of(pos)
+	if c0 < 0:
+		return
+	var span := int(ceil(rr / CELL)) + 1
+	var cx := c0 % N
+	var cz := c0 / N
+	for dz in range(-span, span + 1):
+		for dx in range(-span, span + 1):
+			var x := cx + dx
+			var z := cz + dz
+			if x < 0 or z < 0 or x >= N or z >= N:
+				continue
+			var c := z * N + x
+			var cc := cell_center(c)
+			if Vector2(cc.x - pos.x, cc.z - pos.z).length() < rr:
+				blocked[c] = 1
+
+
+## Marca celdas ocupadas por una caja girada (half = media anchura en X y Z locales).
+func _block_box(center: Vector3, half: Vector2, rot_y: float) -> void:
+	var r := half.length() + 0.5
+	var c0 := cell_of(center)
+	if c0 < 0:
+		return
+	var span := int(ceil(r / CELL)) + 1
+	var cx := c0 % N
+	var cz := c0 / N
+	var basis := Basis(Vector3.UP, rot_y).inverse()
+	for dz in range(-span, span + 1):
+		for dx in range(-span, span + 1):
+			var x := cx + dx
+			var z := cz + dz
+			if x < 0 or z < 0 or x >= N or z >= N:
+				continue
+			var c := z * N + x
+			var local: Vector3 = basis * (cell_center(c) - center)
+			if absf(local.x) < half.x + 0.35 and absf(local.z) < half.y + 0.35:
+				blocked[c] = 1
+
+
+func _free_at(pos: Vector3, r: float) -> bool:
+	var c0 := cell_of(pos)
+	if c0 < 0 or not (walk[c0] == 1 and blocked[c0] == 0):
+		return false
+	for g in gate_points:
+		if pos.distance_to(g) < 5.0:
+			return false
+	var span := int(ceil(r / CELL))
+	var cx := c0 % N
+	var cz := c0 / N
+	for dz in range(-span, span + 1):
+		for dx in range(-span, span + 1):
+			var x := cx + dx
+			var z := cz + dz
+			if x < 0 or z < 0 or x >= N or z >= N:
+				return false
+			var c := z * N + x
+			if walk[c] == 0 or blocked[c] == 1:
+				return false
+	return true
+
+
+## Celdas de bosque pegadas a una celda transitable (hasta `depth` celdas).
+func _edge_depth(c: int, depth: int) -> int:
+	var cx := c % N
+	var cz := c / N
+	for d in range(1, depth + 1):
+		for dz in range(-d, d + 1):
+			for dx in range(-d, d + 1):
+				var x := cx + dx
+				var z := cz + dz
+				if x < 0 or z < 0 or x >= N or z >= N:
+					continue
+				if walk[z * N + x] == 1:
+					return d
+	return 99
+
+
+# ------------------------------------------------------------------ campo de flujo
+func compute_flow(target: Vector3) -> void:
+	flow.fill(-1)
+	var start := cell_of(target)
+	if start < 0 or not passable(start):
+		start = _nearest_passable(start, target)
+		if start < 0:
+			return
+	var queue := PackedInt32Array()
+	queue.resize(N * N)
+	var head := 0
+	var tail := 0
+	queue[tail] = start
+	tail += 1
+	flow[start] = 0
+	while head < tail:
+		var c := queue[head]
+		head += 1
+		var cx := c % N
+		var cz := c / N
+		var d := flow[c] + 1
+		if cx > 0 and flow[c - 1] < 0 and passable(c - 1):
+			flow[c - 1] = d
+			queue[tail] = c - 1
+			tail += 1
+		if cx < N - 1 and flow[c + 1] < 0 and passable(c + 1):
+			flow[c + 1] = d
+			queue[tail] = c + 1
+			tail += 1
+		if cz > 0 and flow[c - N] < 0 and passable(c - N):
+			flow[c - N] = d
+			queue[tail] = c - N
+			tail += 1
+		if cz < N - 1 and flow[c + N] < 0 and passable(c + N):
+			flow[c + N] = d
+			queue[tail] = c + N
+			tail += 1
+
+
+func _nearest_passable(c0: int, p: Vector3) -> int:
+	var cx := int(floor((p.x + HALF) / CELL))
+	var cz := int(floor((p.z + HALF) / CELL))
+	for r in range(1, 5):
+		var best := -1
+		var bd := INF
+		for dz in range(-r, r + 1):
+			for dx in range(-r, r + 1):
+				var x := cx + dx
+				var z := cz + dz
+				if x < 0 or z < 0 or x >= N or z >= N:
+					continue
+				var c := z * N + x
+				if passable(c):
+					var dd := cell_center(c).distance_squared_to(Vector3(p.x, 0, p.z))
+					if dd < bd:
+						bd = dd
+						best = c
+		if best >= 0:
+			return best
+	return -1
+
+
+## Dirección que debe seguir un enemigo en `pos` para llegar al jugador (Vector3.ZERO si no hay ruta).
+func flow_dir(pos: Vector3) -> Vector3:
+	var c := cell_of(pos)
+	if c < 0:
+		return Vector3.ZERO
+	if flow[c] < 0:
+		var nc := _nearest_flow(c)
+		if nc < 0:
+			return Vector3.ZERO
+		var v := cell_center(nc) - Vector3(pos.x, 0, pos.z)
+		return v.normalized() if v.length() > 0.01 else Vector3.ZERO
+	if flow[c] == 0:
+		return Vector3.ZERO
+	var cx := c % N
+	var cz := c / N
+	var best := c
+	var bd := flow[c]
+	for dz in [-1, 0, 1]:
+		for dx in [-1, 0, 1]:
+			if dx == 0 and dz == 0:
+				continue
+			var x: int = cx + dx
+			var z: int = cz + dz
+			if x < 0 or z < 0 or x >= N or z >= N:
+				continue
+			var nc2: int = z * N + x
+			if flow[nc2] < 0:
+				continue
+			if dx != 0 and dz != 0 and (flow[cz * N + x] < 0 or flow[z * N + cx] < 0):
+				continue   # no cortar esquinas
+			if flow[nc2] < bd:
+				bd = flow[nc2]
+				best = nc2
+	if best == c:
+		return Vector3.ZERO
+	var v2 := cell_center(best) - Vector3(pos.x, 0, pos.z)
+	return v2.normalized()
+
+
+func _nearest_flow(c0: int) -> int:
+	var cx := c0 % N
+	var cz := c0 / N
+	for r in range(1, 3):
+		for dz in range(-r, r + 1):
+			for dx in range(-r, r + 1):
+				var x := cx + dx
+				var z := cz + dz
+				if x < 0 or z < 0 or x >= N or z >= N:
+					continue
+				if flow[z * N + x] >= 0:
+					return z * N + x
+	return -1
+
+
+# ------------------------------------------------------------------ bosque cerrado
+func _boundary_collision() -> void:
+	# Cada fila de celdas de bosque se une en una caja: así nadie atraviesa el bosque.
+	var body := StaticBody3D.new()
+	body.name = "BosqueCerrado"
+	add_child(body)
+	for z in N:
+		var x := 0
+		while x < N:
+			if walk[z * N + x] == 1:
+				x += 1
+				continue
+			var x0 := x
+			while x < N and walk[z * N + x] == 0:
+				x += 1
+			var cs := CollisionShape3D.new()
+			var box := BoxShape3D.new()
+			box.size = Vector3(float(x - x0) * CELL, 4.0, CELL)
+			cs.shape = box
+			cs.position = Vector3(-HALF + (float(x0 + x) * 0.5) * CELL, 2.0, -HALF + (float(z) + 0.5) * CELL)
+			body.add_child(cs)
+
+
+func _forest() -> void:
+	# Árboles y arbustos con MultiMesh: muchos árboles con pocas llamadas de dibujo.
+	for c in N * N:
+		if walk[c] == 1:
+			continue
+		var d := _edge_depth(c, 3)
+		var prob := 0.45 if d == 1 else (0.32 if d <= 3 else 0.07)
+		var cc := cell_center(c) + Vector3(rng.randf_range(-0.6, 0.6), 0, rng.randf_range(-0.6, 0.6))
+		if d == 1 and rng.randf() < 0.9:
+			var bs := rng.randf_range(0.9, 1.6)
+			_bush_xf.append(Transform3D(Basis(Vector3.UP, rng.randf() * TAU).scaled(Vector3(bs, bs * 0.7, bs)), cc + Vector3(0, 0.35 * bs, 0)))
+		if rng.randf() < prob:
+			_tree_xf.append(Transform3D(Basis(Vector3.UP, rng.randf() * TAU).scaled(Vector3.ONE * rng.randf_range(0.8, 1.35)), cc))
+	# Anillo exterior fuera de los límites
+	for i in 140:
+		var side := rng.randi() % 4
+		var t := rng.randf_range(-HALF - 10.0, HALF + 10.0)
+		var o := rng.randf_range(HALF + 1.0, HALF + 10.0)
+		var p := Vector3(t, 0, o) if side == 0 else (Vector3(t, 0, -o) if side == 1 else (Vector3(o, 0, t) if side == 2 else Vector3(-o, 0, t)))
+		_tree_xf.append(Transform3D(Basis(Vector3.UP, rng.randf() * TAU).scaled(Vector3.ONE * rng.randf_range(0.8, 1.35)), p))
+
+	var trunk := CylinderMesh.new()
+	trunk.top_radius = 0.12
+	trunk.bottom_radius = 0.4
+	trunk.height = 8.0
+	trunk.radial_segments = 8
+	_multimesh(trunk, Mats.bark(), _tree_xf, Vector3(0, 4.0, 0), 1.0)
+	for k in 3:
+		var f := 1.0 - float(k) / 3.0
+		var cone := CylinderMesh.new()
+		cone.top_radius = 0.05
+		cone.bottom_radius = 1.0 + 1.5 * f
+		cone.height = 2.6
+		cone.radial_segments = 9
+		cone.rings = 2
+		_multimesh(cone, Mats.foliage(), _tree_xf, Vector3(0, 2.56 + k * 1.45, 0), 1.0)
+	var bush := SphereMesh.new()
+	bush.radius = 1.0
+	bush.height = 1.4
+	bush.radial_segments = 8
+	bush.rings = 4
+	_multimesh(bush, Mats.foliage(), _bush_xf, Vector3.ZERO, 1.0)
+
+
+func _multimesh(mesh: Mesh, mat: Material, xfs: Array[Transform3D], offset: Vector3, _s: float) -> void:
+	var mm := MultiMesh.new()
+	mm.transform_format = MultiMesh.TRANSFORM_3D
+	mm.mesh = mesh
+	mm.instance_count = xfs.size()
+	for i in xfs.size():
+		var xf: Transform3D = xfs[i]
+		mm.set_instance_transform(i, Transform3D(xf.basis, xf.origin + xf.basis * offset))
+	var mmi := MultiMeshInstance3D.new()
+	mmi.multimesh = mm
+	mmi.material_override = mat
+	add_child(mmi)
+
+
+func _burning_trees(count: int) -> void:
+	# Árboles en llamas al borde de los caminos, separados entre sí.
+	var cands: Array[int] = []
+	for c in N * N:
+		if walk[c] == 0 and _edge_depth(c, 2) == 2:
+			cands.append(c)
+	var placed: Array[Vector3] = []
+	var tries := 0
+	while placed.size() < count and tries < 600 and not cands.is_empty():
+		tries += 1
+		var p: Vector3 = cell_center(cands[rng.randi() % cands.size()])
+		var ok := true
+		for q in placed:
+			if p.distance_to(q) < 16.0:
+				ok = false
+		for g in gate_points:
+			if p.distance_to(g) < 7.0:
+				ok = false
+		if not ok:
+			continue
+		var s := rng.randf_range(0.9, 1.3)
+		var tree: Node3D = _conifer(p, s, 1.0) if rng.randf() < 0.5 else _dead_tree(p, s, 1.0)
+		var fire := Node3D.new()
+		tree.add_child(fire)
+		Mats.make_fire(fire, 0.9 * s, 5.5 * s, 1.0)
+		var base_fire := Node3D.new()
+		tree.add_child(base_fire)
+		Mats.make_fire(base_fire, 0.6 * s, 1.0, 0.5)
+		var light := OmniLight3D.new()
+		light.light_color = Color(1.0, 0.45, 0.15)
+		light.light_energy = 4.0
+		light.omni_range = 16.0
+		light.omni_attenuation = 1.4
+		light.light_volumetric_fog_energy = 3.0
+		light.shadow_enabled = placed.size() < 5 and Settings.high_quality()
+		tree.add_child(light)
+		light.position = Vector3(0, 3.5 * s, 0)
+		fire_lights.append(light)
+		fire_base.append(light.light_energy)
+		Sfx.loop_3d("fire", tree, -2.0, 26.0)
+		placed.append(p)
+
+
+func _scatter_rocks_and_logs() -> void:
+	# Rocas y troncos en el borde de los caminos (no tapan el paso: solo celdas pegadas al bosque).
+	var edge: Array[int] = []
+	for c in N * N:
+		if walk[c] == 1 and blocked[c] == 0 and _edge_depth_inside(c) == 1:
+			edge.append(c)
+	for i in 28:
+		var c: int = edge[rng.randi() % edge.size()]
+		var p := cell_center(c)
+		if _free_at(p, 0.0):
+			_rock_at(p, rng.randf_range(0.5, 1.2))
+	# Troncos caídos en el Sendero de troncos (serán saltables en 0.4b)
+	for i in 6:
+		var t := rng.randf_range(0.15, 0.85)
+		var pts: Array = PATHS[0][2]
+		var seg := int(t * (pts.size() - 1))
+		var a: Vector2 = pts[seg]
+		var b: Vector2 = pts[seg + 1]
+		var m := a.lerp(b, rng.randf())
+		var side := (b - a).normalized().orthogonal() * (2.4 if rng.randf() < 0.5 else -2.4)
+		var p2 := Vector3(m.x + side.x, 0, m.y + side.y)
+		var dd := (b - a).normalized()
+		if _free_at(p2, 0.0):
+			_one_log(p2, atan2(-dd.y, dd.x))   # a lo largo del sendero, sin cerrarlo
+
+
+func _edge_depth_inside(c: int) -> int:
+	var cx := c % N
+	var cz := c / N
+	for dz in [-1, 0, 1]:
+		for dx in [-1, 0, 1]:
+			var x: int = cx + dx
+			var z: int = cz + dz
+			if x < 0 or z < 0 or x >= N or z >= N:
+				return 1
+			if walk[z * N + x] == 0:
+				return 1
+	return 2
+
+
+# ------------------------------------------------------------------ puertas
+func _gate_place(path_i: int, from_end: bool) -> Array:
+	var pts: Array = (PATHS[path_i][2] as Array).duplicate()
+	if from_end:
+		pts.reverse()
+	var d := Vector2.RIGHT
+	for seg in pts.size() - 1:
+		var a: Vector2 = pts[seg]
+		var b: Vector2 = pts[seg + 1]
+		var length := a.distance_to(b)
+		d = (b - a) / length
+		var t := 0.0
+		while t <= length:
+			var p := a + d * t
+			if _region_zone(p, path_i) == -1:
+				return [p + d * 0.9, d]
+			t += 0.25
+	return [pts[pts.size() - 1], d]
+
+
+func _gates_build() -> void:
+	for g in GATES:
+		var res := _gate_place(g[0], g[1])
+		var p2: Vector2 = res[0]
+		var d2: Vector2 = res[1]
+		var k: int = g[2]
+		var width: float = float(PATHS[g[0]][1]) + 1.6
+		var pos := Vector3(p2.x, 0, p2.y)
+		gate_points.append(pos)
+		_door(pos, Vector3(d2.x, 0, d2.y), width, k)
+
+
+func _door(pos: Vector3, dir: Vector3, width: float, k: int) -> void:
+	var gate := StaticBody3D.new()
+	var cs := CollisionShape3D.new()
+	var box := BoxShape3D.new()
+	box.size = Vector3(width, 4.0, 0.9)
+	cs.shape = box
+	cs.position = Vector3(0, 2.0, 0)
+	gate.add_child(cs)
+	var wood := Mats.bark()
+	for i in 4:
+		var log_mi := MeshInstance3D.new()
+		var cm := CylinderMesh.new()
+		cm.top_radius = 0.22
+		cm.bottom_radius = 0.24
+		cm.height = width + 0.4
+		cm.radial_segments = 8
+		log_mi.mesh = cm
+		log_mi.material_override = wood
+		gate.add_child(log_mi)
+		log_mi.rotation.z = PI * 0.5
+		log_mi.position = Vector3(0, 0.45 + i * 0.85, 0)
+	for x in [-width * 0.5, width * 0.5]:
+		var post := MeshInstance3D.new()
+		var pm := CylinderMesh.new()
+		pm.top_radius = 0.2
+		pm.bottom_radius = 0.3
+		pm.height = 3.8
+		post.mesh = pm
+		post.material_override = wood
+		gate.add_child(post)
+		post.position = Vector3(x, 1.9, 0)
+	var rune := MeshInstance3D.new()
+	var rm := BoxMesh.new()
+	rm.size = Vector3(0.7, 0.7, 1.0)
+	rune.mesh = rm
+	rune.material_override = Mats.flat("rune", Color(0.3, 0.1, 0.02), 0.5, 0.0, Color(1.0, 0.45, 0.1), 3.0)
+	gate.add_child(rune)
+	rune.position = Vector3(0, 2.1, 0)
+	rune.rotation.z = PI * 0.25
+	var glow := OmniLight3D.new()
+	glow.light_color = Color(1.0, 0.5, 0.2)
+	glow.light_energy = 1.6
+	glow.omni_range = 6.0
+	glow.light_volumetric_fog_energy = 0.8
+	gate.add_child(glow)
+	glow.position = Vector3(0, 2.4, 0)
+	var lbl := _price_label("%s\n%d Brasas" % [ZONES[k]["name"], ZONES[k]["price"]])
+	gate.add_child(lbl)
+	lbl.position = Vector3(0, 4.4, 0)
+	add_child(gate)
+	gate.position = pos
+	gate.basis = Basis.looking_at(dir, Vector3.UP)
+	if not _gates.has(k):
+		_gates[k] = []
+	_gates[k].append(gate)
+	# Se compra desde cualquiera de los dos lados de la puerta.
+	buyables.append({"type": "door", "zone": k, "pos": pos - dir * 1.4, "price": ZONES[k]["price"]})
+	buyables.append({"type": "door", "zone": k, "pos": pos + dir * 1.4, "price": ZONES[k]["price"]})
+
+
+func open_zone(k: int) -> void:
+	if zone_open[k]:
+		return
+	zone_open[k] = true
+	for gate in _gates.get(k, []):
+		var g: StaticBody3D = gate
+		g.collision_layer = 0
+		var tw := g.create_tween()
+		tw.tween_property(g, "position:y", -4.5, 1.1).set_ease(Tween.EASE_IN).set_trans(Tween.TRANS_BACK)
+		tw.tween_callback(g.queue_free)
+	var keep: Array[Dictionary] = []
+	for b in buyables:
+		if not (b["type"] == "door" and b["zone"] == k):
+			keep.append(b)
+	buyables = keep
+	_flow_t = 0.0
+
+
+# ------------------------------------------------------------------ puntos
+## Con todas las zonas abiertas, marca en `flow` lo alcanzable desde el claro. Así los puntos de
+## aparición y de botín nunca caen en un rincón encerrado por objetos.
+func _reachable_from_start() -> void:
+	var saved := zone_open.duplicate()
+	for k in zone_open.size():
+		zone_open[k] = true
+	compute_flow(Vector3.ZERO)
+	zone_open = saved
+
+
+func _spawns() -> void:
+	# De 1 a 4 puntos de aparición por zona, en el borde del bosque y lejos de las puertas.
+	var want := [4, 2, 3, 3, 4, 2, 3, 1]
+	for k in ZONES.size():
+		var cands: Array[int] = []
+		for c in N * N:
+			if walk[c] == 1 and blocked[c] == 0 and flow[c] >= 0 and cell_zone[c] == k and _edge_depth_inside(c) == 1:
+				cands.append(c)
+		cands.shuffle()
+		var got: Array[Vector3] = []
+		for c in cands:
+			if got.size() >= want[k]:
+				break
+			var p := cell_center(c)
+			var ok := true
+			for q in got:
+				if p.distance_to(q) < 9.0:
+					ok = false
+			for g in gate_points:
+				if p.distance_to(g) < 7.0:
+					ok = false
+			if k == 0 and p.length() < 8.0:
+				ok = false
+			if ok:
+				got.append(p)
+		for p in got:
+			spawn_points.append(p)
+			spawn_zones.append(k)
+			_spawn_mark(p)
+
+
+func _points() -> void:
+	var tries := 0
+	while loot_points.size() < 40 and tries < 2000:
+		tries += 1
+		var c := rng.randi() % (N * N)
+		if walk[c] == 0 or blocked[c] == 1 or flow[c] < 0:
+			continue
+		var p := cell_center(c)
+		var ok := true
+		for q in loot_points:
+			if p.distance_to(q) < 5.0:
+				ok = false
+				break
+		if ok:
+			loot_points.append(p)
+
+
+## Luz de luna suave en cada claro para que las estructuras se lean desde la cámara.
+func _clearing_lights() -> void:
+	for cl in CLEARINGS:
+		var c: Vector2 = cl[0]
+		var l := OmniLight3D.new()
+		l.light_color = Color(0.55, 0.65, 0.85)
+		l.light_energy = 1.1
+		l.omni_range = float(cl[1]) + 8.0
+		l.omni_attenuation = 0.8
+		l.light_volumetric_fog_energy = 0.3
+		add_child(l)
+		l.position = Vector3(c.x, 9.0, c.y)
+
+
+# ------------------------------------------------------------------ carretera
+func _road_surface() -> void:
+	var asphalt := Mats.flat("asphalt", Color(0.07, 0.07, 0.075), 0.75, 0.05)
+	var paint := Mats.flat("road_paint", Color(0.55, 0.5, 0.3), 0.8, 0.0)
+	var pts: Array = PATHS[2][2]
+	for i in pts.size() - 1:
+		var a: Vector2 = pts[i]
+		var b: Vector2 = pts[i + 1]
+		var mid := (a + b) * 0.5
+		var length := a.distance_to(b)
+		var ang := atan2(b.x - a.x, b.y - a.y)
+		var strip := MeshInstance3D.new()
+		var bm := BoxMesh.new()
+		bm.size = Vector3(8.0, 0.04, length + 1.5)
+		strip.mesh = bm
+		strip.material_override = asphalt
+		add_child(strip)
+		strip.position = Vector3(mid.x, 0.02, mid.y)
+		strip.rotation.y = ang
+		var dashes := int(length / 4.0)
+		for k in dashes:
+			if rng.randf() < 0.3:
+				continue   # pintura gastada
+			var dash := MeshInstance3D.new()
+			var dm := BoxMesh.new()
+			dm.size = Vector3(0.18, 0.05, 1.6)
+			dash.mesh = dm
+			dash.material_override = paint
+			add_child(dash)
+			var t := (float(k) + 0.5) / float(dashes)
+			var dp := a.lerp(b, t)
+			dash.position = Vector3(dp.x, 0.03, dp.y)
+			dash.rotation.y = ang
+
+
+# ------------------------------------------------------------------ entorno, árboles sueltos, rocas, troncos, niebla (de v0.3/v0.4a)
 func _environment() -> void:
 	var env := Environment.new()
 	var sky_mat := ProceduralSkyMaterial.new()
@@ -96,7 +793,7 @@ func _environment() -> void:
 	env.sky = sky
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
 	env.ambient_light_color = Color(0.09, 0.12, 0.14)
-	env.ambient_light_energy = 0.35
+	env.ambient_light_energy = 0.7
 	env.reflected_light_source = Environment.REFLECTION_SOURCE_SKY
 
 	env.tonemap_mode = Environment.TONE_MAPPER_ACES
@@ -151,7 +848,7 @@ func _environment() -> void:
 func _moon() -> void:
 	var moon := DirectionalLight3D.new()
 	moon.light_color = Color(0.55, 0.65, 0.85)
-	moon.light_energy = 0.35
+	moon.light_energy = 0.5
 	moon.light_volumetric_fog_energy = 2.5
 	moon.shadow_enabled = true
 	moon.directional_shadow_max_distance = 70.0
@@ -218,48 +915,6 @@ func _pond() -> void:
 
 
 # ------------------------------------------------------------------ árboles
-func _block(pos: Vector3, r: float) -> void:
-	_blocked.append([pos, r])
-
-
-func _free_at(pos: Vector3, r: float) -> bool:
-	for b in _blocked:
-		if pos.distance_to(b[0]) < r + float(b[1]):
-			return false
-	return true
-
-
-func _random_point(rmin: float, rmax: float, clearance: float, square: bool = true) -> Variant:
-	for attempt in 40:
-		var p: Vector3
-		if square:
-			p = Vector3(rng.randf_range(-rmax, rmax), 0, rng.randf_range(-rmax, rmax))
-			if absf(p.x) < rmin and absf(p.z) < rmin:
-				continue
-		else:
-			var a := rng.randf() * TAU
-			var d := rng.randf_range(rmin, rmax)
-			p = Vector3(cos(a) * d, 0, sin(a) * d)
-		if _free_at(p, clearance):
-			return p
-	return null
-
-
-func _trees(count: int, rmin: float, rmax: float, interior: bool) -> void:
-	for i in count:
-		var p: Variant
-		if interior:
-			p = _random_point(rmin, rmax, 2.2, false)
-		else:
-			p = _random_point(rmin, rmax, 1.6, true)
-		if p == null:
-			continue
-		if rng.randf() < 0.72:
-			_conifer(p, rng.randf_range(0.8, 1.35), 0.0)
-		else:
-			_dead_tree(p, rng.randf_range(0.8, 1.3), 0.0)
-
-
 func _set_inst(mi: MeshInstance3D, burn: float) -> void:
 	mi.set_instance_shader_parameter("burn", burn)
 	mi.set_instance_shader_parameter("seed", rng.randf_range(0.0, 50.0))
@@ -350,43 +1005,6 @@ func _dead_tree(pos: Vector3, s: float, burn: float) -> Node3D:
 	return body
 
 
-func _burning_trees(count: int) -> void:
-	var placed := 0
-	var tries := 0
-	while placed < count and tries < 200:
-		tries += 1
-		var p: Variant = _random_point(12.0, HALF - 6.0, 6.0, false)
-		if p == null:
-			continue
-		var s := rng.randf_range(0.9, 1.3)
-		var tree: Node3D
-		if rng.randf() < 0.5:
-			tree = _conifer(p, s, 1.0)
-		else:
-			tree = _dead_tree(p, s, 1.0)
-		_block(p, 5.0)
-		var fire := Node3D.new()
-		tree.add_child(fire)
-		Mats.make_fire(fire, 0.9 * s, 5.5 * s, 1.0)
-		var base_fire := Node3D.new()
-		tree.add_child(base_fire)
-		Mats.make_fire(base_fire, 0.6 * s, 1.0, 0.5)
-		var light := OmniLight3D.new()
-		light.light_color = Color(1.0, 0.45, 0.15)
-		light.light_energy = 4.0
-		light.omni_range = 16.0
-		light.omni_attenuation = 1.4
-		light.light_volumetric_fog_energy = 3.0
-		light.shadow_enabled = placed < 6 and Settings.high_quality()
-		tree.add_child(light)
-		light.position = Vector3(0, 3.5 * s, 0)
-		fire_lights.append(light)
-		fire_base.append(light.light_energy)
-		Sfx.loop_3d("fire", tree, -2.0, 26.0)
-		placed += 1
-
-
-# ------------------------------------------------------------------ rocas y troncos
 func _rock_at(p: Vector3, s: float) -> void:
 	var body := StaticBody3D.new()
 	var mi := MeshInstance3D.new()
@@ -411,22 +1029,7 @@ func _rock_at(p: Vector3, s: float) -> void:
 	_block(p, s * 1.2)
 
 
-func _rocks(count: int) -> void:
-	for i in count:
-		var p: Variant = _random_point(8.0, HALF - 2.0, 2.0, true)
-		if p != null:
-			_rock_at(p, rng.randf_range(0.6, 1.8))
-
-
-func _logs(count: int) -> void:
-	for i in count:
-		var p: Variant = _random_point(9.0, HALF - 4.0, 3.5, false)
-		if p == null:
-			continue
-		_one_log(p)
-
-
-func _one_log(p: Vector3) -> void:
+func _one_log(p: Vector3, rot_y: float = INF) -> void:
 	var length := rng.randf_range(4.0, 7.0)
 	var r := rng.randf_range(0.3, 0.5)
 	var body := StaticBody3D.new()
@@ -449,8 +1052,8 @@ func _one_log(p: Vector3) -> void:
 	body.add_child(cs)
 	add_child(body)
 	body.position = p + Vector3(0, r, 0)
-	body.rotation.y = rng.randf() * TAU
-	_block(p, length * 0.5)
+	body.rotation.y = rng.randf() * TAU if rot_y == INF else rot_y
+	_block_box(p, Vector2(length * 0.5, r), body.rotation.y)
 	if smoldering:
 		var f := Node3D.new()
 		body.add_child(f)
@@ -486,76 +1089,20 @@ func _fog_volumes() -> void:
 			fog_origins.append(o)
 
 
-func _points() -> void:
-	for i in 30:
-		var p: Variant = _random_point(5.0, HALF - 5.0, 1.0, true)
-		if p != null:
-			loot_points.append(p)
-			_block(p, 1.5)
-
-
-# ------------------------------------------------------------------ zonas
-static func zone_of(p: Vector3) -> int:
-	if p.z < -EDGE:
-		return 3
-	if p.z > EDGE:
-		return 4
-	if p.x < -EDGE:
-		return 1
-	if p.x > EDGE:
-		return 2
-	return 0
-
-
-func is_open_at(p: Vector3) -> bool:
-	return zone_open[zone_of(p)]
-
-
-## Punto hacia el que debe caminar un enemigo en `from` para llegar a `to`.
-## Todas las zonas conectan con el claro, así que la ruta pasa por una sola puerta o por dos.
-func route(from: Vector3, to: Vector3) -> Vector3:
-	var zf := zone_of(from)
-	var zt := zone_of(to)
-	if zf == zt:
-		return to
-	var k := zf if zf != 0 else zt
-	var d: Vector3 = ZONES[k]["dir"]
-	var door := d * EDGE
-	var outside := 1.0 if zf != 0 else -1.0   # lado de la puerta donde está el enemigo
-	if Vector2(from.x - door.x, from.z - door.z).length() > 2.2:
-		return door + d * 1.6 * outside
-	return door - d * 3.0 * outside
-
-
-func open_zone(k: int) -> void:
-	if zone_open[k]:
-		return
-	zone_open[k] = true
-	var gate: StaticBody3D = _gates.get(k)
-	if gate != null:
-		gate.collision_layer = 0
-		var tw := gate.create_tween()
-		tw.tween_property(gate, "position:y", -4.5, 1.1).set_ease(Tween.EASE_IN).set_trans(Tween.TRANS_BACK)
-		tw.tween_callback(gate.queue_free)
-	for b in buyables:
-		if b["type"] == "door" and b["zone"] == k:
-			buyables.erase(b)
-			break
-
-
-func _spawns() -> void:
-	var pts := [
-		[Vector3(-15, 0, -15), 0], [Vector3(15, 0, -15), 0], [Vector3(-15, 0, 15), 0], [Vector3(15, 0, 15), 0],
-		[Vector3(-55, 0, -14), 1], [Vector3(-55, 0, 2), 1], [Vector3(-55, 0, 15), 1],
-		[Vector3(55, 0, -15), 2], [Vector3(55, 0, 16), 2], [Vector3(30, 0, -16), 2],
-		[Vector3(-40, 0, -55), 3], [Vector3(0, 0, -56), 3], [Vector3(42, 0, -54), 3],
-		[Vector3(-42, 0, 55), 4], [Vector3(0, 0, 56), 4], [Vector3(40, 0, 54), 4],
-	]
-	for e in pts:
-		spawn_points.append(e[0])
-		spawn_zones.append(e[1])
-		_block(e[0], 3.0)
-		_spawn_mark(e[0])
+func _price_label(text: String) -> Label3D:
+	var l := Label3D.new()
+	l.text = text
+	l.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	l.font_size = 40
+	l.outline_size = 10
+	l.pixel_size = 0.012
+	l.modulate = Color(1.0, 0.8, 0.45)
+	l.outline_modulate = Color(0.05, 0.02, 0.0)
+	l.no_depth_test = true
+	l.render_priority = 10
+	l.outline_render_priority = 9
+	_labels.append(l)
+	return l
 
 
 func _spawn_mark(p: Vector3) -> void:
@@ -572,174 +1119,420 @@ func _spawn_mark(p: Vector3) -> void:
 	mi.position = p + Vector3(0, 0.04, 0)
 
 
-func _palisades() -> void:
-	var segs := [
-		[Vector3(-HALF, 0, -EDGE), Vector3(HALF, 0, -EDGE)],
-		[Vector3(-HALF, 0, EDGE), Vector3(HALF, 0, EDGE)],
-		[Vector3(-EDGE, 0, -EDGE), Vector3(-EDGE, 0, EDGE)],
-		[Vector3(EDGE, 0, -EDGE), Vector3(EDGE, 0, EDGE)],
-	]
-	var stakes: Array[Transform3D] = []
-	for sg in segs:
-		var a: Vector3 = sg[0]
-		var b: Vector3 = sg[1]
-		var mid := (a + b) * 0.5
-		var axis := (b - a).normalized()
-		var half_len := a.distance_to(b) * 0.5
-		# Dos tramos, uno a cada lado del hueco de la puerta (en el centro del segmento).
-		for side in [-1.0, 1.0]:
-			var s0 := DOOR_W * 0.5
-			var s1 := half_len
-			var c: Vector3 = mid + axis * side * (s0 + s1) * 0.5
-			var length := s1 - s0
-			var body := StaticBody3D.new()
-			var cs := CollisionShape3D.new()
-			var box := BoxShape3D.new()
-			box.size = Vector3(length, 4.0, 0.9) if absf(axis.x) > 0.5 else Vector3(0.9, 4.0, length)
-			cs.shape = box
-			body.add_child(cs)
-			add_child(body)
-			body.position = c + Vector3(0, 2.0, 0)
-			var n := int(length / 0.55)
-			for i in n:
-				var p: Vector3 = c + axis * (-length * 0.5 + (float(i) + 0.5) * length / n)
-				var h := rng.randf_range(2.6, 3.4)
-				var bas := Basis(Vector3(1, 0, 0), rng.randf_range(-0.06, 0.06)) * Basis(Vector3(0, 0, 1), rng.randf_range(-0.06, 0.06))
-				bas = bas.scaled(Vector3(1, h, 1))
-				stakes.append(Transform3D(bas, p + Vector3(0, h * 0.5, 0)))
-			var steps := int(length / 2.0) + 1
-			for i in steps:
-				_block(c + axis * (-length * 0.5 + float(i) * length / maxf(steps - 1, 1)), 1.6)
-		_door(mid)
-	var mm := MultiMesh.new()
-	mm.transform_format = MultiMesh.TRANSFORM_3D
-	var cyl := CylinderMesh.new()
-	cyl.top_radius = 0.12
-	cyl.bottom_radius = 0.24
-	cyl.height = 1.0
-	cyl.radial_segments = 7
-	mm.mesh = cyl
-	mm.instance_count = stakes.size()
-	for i in stakes.size():
-		mm.set_instance_transform(i, stakes[i])
-	var mmi := MultiMeshInstance3D.new()
-	mmi.multimesh = mm
-	mmi.material_override = Mats.bark()
-	add_child(mmi)
 
 
-func _door(pos: Vector3) -> void:
-	var k := zone_of(pos + (pos.normalized() * 1.0 if pos.length() > 0.1 else Vector3.ZERO))
-	var d: Vector3 = ZONES[k]["dir"]
-	_block(pos, 4.0)
-	var gate := StaticBody3D.new()
+# ------------------------------------------------------------------ estructuras
+func _decorate() -> void:
+	# --- Claro inicial
+	var hut_a := _hut(Vector3(-8, 0, -8))
+	_weapon_board(hut_a.to_global(Vector3(1.35, 0, 2.08)), hut_a.rotation.y, "shotgun", 500, false)
+	var hut_b := _hut(Vector3(8, 0, 8))
+	_ammo_crate(hut_b.to_global(Vector3(-1.4, 0, 2.9)), hut_b.rotation.y)
+	_campfire(Vector3(4, 0, -5))
+	_search_crate(Vector3(-7, 0, 8))
+
+	# --- Sendero de troncos
+	_cart(Vector3(-28, 0, 10.5), 0.7)
+	_search_crate(Vector3(-25, 0, 11))
+
+	# --- Campamento de leñadores
+	var hut_c := _hut(Vector3(-52, 0, -8), Vector3(-44, 0, -12))
+	_weapon_board(hut_c.to_global(Vector3(1.35, 0, 2.08)), hut_c.rotation.y, "smg", 1000, false)
+	var hut_d := _hut(Vector3(-50, 0, -20), Vector3(-44, 0, -12))
+	_heal_station(hut_d.to_global(Vector3(-1.5, 0, 2.8)), hut_d.rotation.y)
+	_hut(Vector3(-35.5, 0, -17), Vector3(-44, 0, -12))
+	_sawmill(Vector3(-47, 0, -4), 1.2)
+	_watchtower(Vector3(-40, 0, -11))
+	_search_crate(Vector3(-48, 0, -14))
+	_search_crate(Vector3(-43, 0, -21))
+
+	# --- Orilla del estanque
+	_dock(Vector3(34.5, 0, 2), PI * 0.5)
+	_weapon_board(Vector3(30.4, 0, 2), -PI * 0.5, "rifle", 1200, true)
+	var sunk := _car(Vector3(44, 0, -10), atan2(0.62, -0.78), Color(0.22, 0.28, 0.32), false, Vector3(0.06, 0, -0.1), -0.25)
+	_trunk_buy(sunk)
+	_boat(Vector3(27.5, 0, -8), 0.4)
+	_search_crate(Vector3(28, 0, 8))
+
+	# --- Carretera vieja
+	var car1 := _car(Vector3(-20, 0, -41.5), 1.35, Color(0.35, 0.08, 0.06))
+	_trunk_buy(car1)
+	_car(Vector3(12, 0, -38.5), 1.95, Color(0.1, 0.1, 0.1), false, Vector3(0, 0, 0.05), 0.0, true)
+	var pickup := _car(Vector3(24, 0, -44.5), -1.5, Color(0.18, 0.24, 0.14), true)
+	_trunk_buy(pickup)
+	_car(Vector3(35, 0, -44), 2.6, Color(0.45, 0.4, 0.3), false, Vector3(0.0, 0, 0.12))
+	_gas_station(Vector3(-12, 0, -51.5))
+	_ammo_crate(Vector3(-7.5, 0, -47.5), 0.0)
+	_search_crate(Vector3(5, 0, -46))
+
+	# --- Cabaña del leñador
+	_cabin(Vector3(52.5, 0, -19.5), PI + 0.35)
+	_shed(Vector3(44.5, 0, -21), Vector3(50, 0, -24))
+	_search_crate(Vector3(49, 0, -29.5))
+
+	# --- Cementerio de raíces
+	_chapel(Vector3(-2, 0, 48.5), PI)
+	_graves(Vector3(-2, 0, 40))
+	_search_crate(Vector3(7, 0, 43))
+
+
+## Raíz de una estructura. Si `face_to` no es nulo, el frente (+Z local) mira hacia ese punto.
+func _root(pos: Vector3, rot_y: float) -> Node3D:
+	var r := Node3D.new()
+	add_child(r)
+	r.position = pos
+	r.rotation.y = rot_y
+	return r
+
+
+func _face(from: Vector3, to: Vector3) -> float:
+	var d := to - from
+	return atan2(d.x, d.z)
+
+
+func _bx(root: Node3D, size: Vector3, mat: Material, pos: Vector3, rot: Vector3 = Vector3.ZERO) -> MeshInstance3D:
+	var mi := MeshInstance3D.new()
+	var bm := BoxMesh.new()
+	bm.size = size
+	mi.mesh = bm
+	mi.material_override = mat
+	root.add_child(mi)
+	mi.position = pos
+	mi.rotation = rot
+	return mi
+
+
+func _cy(root: Node3D, r_top: float, r_bot: float, h: float, mat: Material, pos: Vector3, rot: Vector3 = Vector3.ZERO, seg: int = 10) -> MeshInstance3D:
+	var mi := MeshInstance3D.new()
+	var cm := CylinderMesh.new()
+	cm.top_radius = r_top
+	cm.bottom_radius = r_bot
+	cm.height = h
+	cm.radial_segments = seg
+	mi.mesh = cm
+	mi.material_override = mat
+	root.add_child(mi)
+	mi.position = pos
+	mi.rotation = rot
+	return mi
+
+
+func _solid(root: Node3D, size: Vector3, pos: Vector3, rot: Vector3 = Vector3.ZERO) -> void:
+	var body := StaticBody3D.new()
 	var cs := CollisionShape3D.new()
 	var box := BoxShape3D.new()
-	box.size = Vector3(DOOR_W, 4.0, 0.9)
+	box.size = size
 	cs.shape = box
-	cs.position = Vector3(0, 2.0, 0)
-	gate.add_child(cs)
-	var wood := Mats.bark()
+	body.add_child(cs)
+	root.add_child(body)
+	body.position = pos
+	body.rotation = rot
+
+
+func _lamp(root: Node3D, pos: Vector3, energy: float = 1.3, rng_m: float = 6.0) -> void:
+	var l := OmniLight3D.new()
+	l.light_color = Color(1.0, 0.62, 0.28)
+	l.light_energy = energy
+	l.omni_range = rng_m
+	l.light_volumetric_fog_energy = 0.6
+	root.add_child(l)
+	l.position = pos
+	var bulb := _bx(root, Vector3(0.18, 0.25, 0.18), Mats.flat("lamp", Color(0.3, 0.2, 0.1), 0.5, 0.0, Color(1.0, 0.6, 0.25), 4.0), pos)
+	bulb.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+
+
+func _wood() -> Material:
+	return Mats.flat("wood_planks", Color(0.17, 0.12, 0.08), 0.85, 0.0)
+
+
+func _hut(pos: Vector3, face_to: Vector3 = Vector3.ZERO) -> Node3D:
+	var r := _root(pos, _face(pos, face_to))
+	var w := _wood()
+	_bx(r, Vector3(4, 2.6, 0.25), w, Vector3(0, 1.3, -1.9))
+	_bx(r, Vector3(0.25, 2.6, 4), w, Vector3(-1.9, 1.3, 0))
+	_bx(r, Vector3(0.25, 2.6, 4), w, Vector3(1.9, 1.3, 0))
+	_bx(r, Vector3(1.3, 2.6, 0.25), w, Vector3(-1.35, 1.3, 1.9))
+	_bx(r, Vector3(1.3, 2.6, 0.25), w, Vector3(1.35, 1.3, 1.9))
+	_bx(r, Vector3(1.4, 0.6, 0.25), w, Vector3(0, 2.3, 1.9))
+	_bx(r, Vector3(1.4, 2.0, 0.1), Mats.flat("hole", Color(0.01, 0.01, 0.01), 1.0), Vector3(0, 1.0, 1.75))
+	var roof := MeshInstance3D.new()
+	var pm := PrismMesh.new()
+	pm.size = Vector3(4.9, 1.6, 4.9)
+	roof.mesh = pm
+	roof.material_override = Mats.flat("thatch", Color(0.16, 0.12, 0.06), 0.95, 0.0)
+	r.add_child(roof)
+	roof.position = Vector3(0, 3.4, 0)
+	_lamp(r, Vector3(-0.9, 2.2, 2.2))
+	_solid(r, Vector3(4, 3, 4), Vector3(0, 1.5, 0))
+	_block_box(pos, Vector2(2.0, 2.0), r.rotation.y)
+	return r
+
+
+func _weapon_board(pos: Vector3, rot_y: float, weapon: String, price: int, with_post: bool) -> void:
+	var w: Dictionary = Items.WEAPONS[weapon]
+	var r := _root(pos, rot_y)
+	if with_post:
+		_cy(r, 0.12, 0.15, 2.2, Mats.bark(), Vector3(0, 1.1, -0.15))
+		_solid(r, Vector3(0.4, 2.2, 0.4), Vector3(0, 1.1, -0.15))
+		_block(pos, 0.3)
+	_bx(r, Vector3(1.25, 0.8, 0.1), Mats.flat("wall_board", Color(0.22, 0.15, 0.09), 0.85, 0.0), Vector3(0, 1.6, 0.0))
+	var sz: Vector3 = w["size"]
+	_bx(r, Vector3(minf(sz.z * 1.4, 1.1), sz.y * 1.8, 0.04), Mats.flat("wall_chalk", Color(0.9, 0.85, 0.7), 0.6, 0.0, Color(1.0, 0.75, 0.4), 1.6), Vector3(0, 1.6, 0.07))
+	var light := OmniLight3D.new()
+	light.light_color = Color(1.0, 0.7, 0.4)
+	light.light_energy = 1.2
+	light.omni_range = 4.0
+	r.add_child(light)
+	light.position = Vector3(0, 1.6, 0.8)
+	var lbl := _price_label("%s · %d" % [w["name"], price])
+	r.add_child(lbl)
+	lbl.position = Vector3(0, 2.4, 0.1)
+	var face := Vector3(sin(rot_y), 0, cos(rot_y))
+	buyables.append({"type": "wall", "weapon": weapon, "pos": pos + face * 0.9, "price": price})
+
+
+func _ammo_crate(pos: Vector3, rot_y: float) -> void:
+	var r := _root(pos, rot_y)
+	_bx(r, Vector3(1.3, 0.7, 0.8), Mats.flat("ammo_crate", Color(0.16, 0.2, 0.1), 0.7, 0.2), Vector3(0, 0.35, 0))
+	_bx(r, Vector3(1.32, 0.12, 0.82), Mats.flat("ammo_stripe", Color(0.6, 0.5, 0.1), 0.6, 0.1, Color(0.6, 0.45, 0.05), 0.4), Vector3(0, 0.55, 0))
+	_lamp(r, Vector3(0, 1.3, 0.2), 0.8, 4.0)
+	var lbl := _price_label("Cajón de munición · 600")
+	r.add_child(lbl)
+	lbl.position = Vector3(0, 1.8, 0)
+	_solid(r, Vector3(1.3, 0.7, 0.8), Vector3(0, 0.35, 0))
+	_block(pos, 0.6)
+	var face := Vector3(sin(rot_y), 0, cos(rot_y))
+	buyables.append({"type": "ammo", "pos": pos + face * 1.1, "price": 600, "used": -1})
+
+
+func _heal_station(pos: Vector3, rot_y: float) -> void:
+	var r := _root(pos, rot_y)
+	_bx(r, Vector3(1.0, 1.6, 0.5), Mats.flat("heal_box", Color(0.75, 0.75, 0.7), 0.5, 0.1), Vector3(0, 0.8, 0))
+	var red := Mats.flat("heal_cross", Color(0.6, 0.05, 0.05), 0.5, 0.0, Color(1.0, 0.1, 0.1), 2.5)
+	_bx(r, Vector3(0.5, 0.14, 0.05), red, Vector3(0, 1.1, 0.26))
+	_bx(r, Vector3(0.14, 0.5, 0.05), red, Vector3(0, 1.1, 0.26))
+	var l := OmniLight3D.new()
+	l.light_color = Color(1.0, 0.3, 0.3)
+	l.light_energy = 1.0
+	l.omni_range = 4.0
+	r.add_child(l)
+	l.position = Vector3(0, 1.2, 0.8)
+	var lbl := _price_label("Curación · 500")
+	r.add_child(lbl)
+	lbl.position = Vector3(0, 2.2, 0)
+	_solid(r, Vector3(1.0, 1.6, 0.5), Vector3(0, 0.8, 0))
+	_block(pos, 0.5)
+	var face := Vector3(sin(rot_y), 0, cos(rot_y))
+	buyables.append({"type": "heal", "pos": pos + face * 1.0, "price": 500, "used": -1})
+
+
+func _search_crate(pos: Vector3) -> void:
+	var r := _root(pos, rng.randf() * TAU)
+	_bx(r, Vector3(0.9, 0.6, 0.7), Mats.flat("crate", Color(0.3, 0.2, 0.11), 0.85, 0.0), Vector3(0, 0.3, 0))
+	_bx(r, Vector3(0.95, 0.08, 0.1), Mats.flat("crate_band", Color(0.12, 0.1, 0.08), 0.6, 0.4), Vector3(0, 0.45, 0))
+	var lbl := _price_label("Caja · registrar")
+	lbl.font_size = 30
+	lbl.modulate = Color(0.8, 0.75, 0.6)
+	r.add_child(lbl)
+	lbl.position = Vector3(0, 1.3, 0)
+	_solid(r, Vector3(0.9, 0.6, 0.7), Vector3(0, 0.3, 0))
+	_block(pos, 0.5)
+	buyables.append({"type": "search", "pos": pos, "price": 0, "used": -1, "node": r})
+
+
+func _car(pos: Vector3, rot_y: float, paint: Color, pickup: bool = false, tilt: Vector3 = Vector3.ZERO, sink: float = 0.0, burned: bool = false) -> Node3D:
+	var r := _root(pos + Vector3(0, sink, 0), rot_y)
+	r.rotation.x = tilt.x
+	r.rotation.z = tilt.z
+	var key := "car_%s" % paint.to_html(false)
+	var body_mat := Mats.flat(key, paint, 0.55, 0.45) if not burned else Mats.flat("car_burned", Color(0.05, 0.045, 0.04), 0.95, 0.3)
+	var glass := Mats.flat("car_glass", Color(0.015, 0.02, 0.025), 0.06, 0.85)
+	var tire := Mats.flat("tire", Color(0.025, 0.025, 0.025), 0.92, 0.0)
+	var rust := Mats.flat("rust", Color(0.28, 0.13, 0.06), 0.9, 0.35)
+	_bx(r, Vector3(1.8, 0.7, 4.2), body_mat, Vector3(0, 0.65, 0))
+	_bx(r, Vector3(1.82, 0.12, 4.22), rust, Vector3(0, 0.33, 0))
+	if pickup:
+		_bx(r, Vector3(1.66, 0.6, 1.5), glass, Vector3(0, 1.28, 0.9))
+		_bx(r, Vector3(1.7, 0.1, 1.55), body_mat, Vector3(0, 1.62, 0.9))
+		_bx(r, Vector3(0.1, 0.45, 2.0), body_mat, Vector3(-0.85, 1.2, -1.05))
+		_bx(r, Vector3(0.1, 0.45, 2.0), body_mat, Vector3(0.85, 1.2, -1.05))
+		_bx(r, Vector3(1.8, 0.45, 0.1), body_mat, Vector3(0, 1.2, -2.05))
+	else:
+		_bx(r, Vector3(1.62, 0.55, 2.1), glass, Vector3(0, 1.27, -0.1))
+		_bx(r, Vector3(1.66, 0.1, 2.15), body_mat, Vector3(0, 1.6, -0.1))
+	for x in [-0.88, 0.88]:
+		for z in [-1.35, 1.35]:
+			_cy(r, 0.38, 0.38, 0.3, tire, Vector3(x, 0.38, z), Vector3(0, 0, PI * 0.5), 12)
+	if not burned:
+		var lamp_mat := Mats.flat("car_lamp", Color(0.4, 0.38, 0.3), 0.3, 0.2, Color(1.0, 0.85, 0.55), 0.6 if rng.randf() < 0.5 else 0.0)
+		_bx(r, Vector3(0.35, 0.18, 0.05), lamp_mat, Vector3(-0.6, 0.78, 2.11))
+		_bx(r, Vector3(0.35, 0.18, 0.05), lamp_mat, Vector3(0.6, 0.78, 2.11))
+	else:
+		var smoke := Node3D.new()
+		r.add_child(smoke)
+		smoke.position = Vector3(0, 1.0, 1.4)
+		Mats.make_fire(smoke, 0.35, 0.5, 0.3)
+	_solid(r, Vector3(1.9, 1.7, 4.4), Vector3(0, 0.85, 0))
+	_block_box(pos, Vector2(0.95, 2.2), rot_y)
+	return r
+
+
+func _trunk_buy(car: Node3D) -> void:
+	var back := car.to_global(Vector3(0, 0, -3.0))
+	back.y = 0.0
+	var lbl := _price_label("Maletero · 250")
+	car.add_child(lbl)
+	lbl.position = Vector3(0, 2.2, -1.6)
+	buyables.append({"type": "trunk", "pos": back, "price": 250, "used": -1})
+
+
+func _watchtower(pos: Vector3) -> void:
+	var r := _root(pos, rng.randf() * TAU)
+	var w := _wood()
+	for x in [-1.1, 1.1]:
+		for z in [-1.1, 1.1]:
+			_cy(r, 0.12, 0.15, 5.0, Mats.bark(), Vector3(x, 2.5, z))
+			_solid(r, Vector3(0.35, 5.0, 0.35), Vector3(x, 2.5, z))
+	_bx(r, Vector3(3.0, 0.2, 3.0), w, Vector3(0, 5.0, 0))
 	for i in 4:
-		var log_mi := MeshInstance3D.new()
-		var cm := CylinderMesh.new()
-		cm.top_radius = 0.22
-		cm.bottom_radius = 0.24
-		cm.height = DOOR_W + 0.4
-		cm.radial_segments = 8
-		log_mi.mesh = cm
-		log_mi.material_override = wood
-		gate.add_child(log_mi)
-		log_mi.rotation.z = PI * 0.5
-		log_mi.position = Vector3(0, 0.45 + i * 0.85, 0)
-	for x in [-DOOR_W * 0.5, DOOR_W * 0.5]:
-		var post := MeshInstance3D.new()
-		var pm := CylinderMesh.new()
-		pm.top_radius = 0.2
-		pm.bottom_radius = 0.3
-		pm.height = 3.8
-		post.mesh = pm
-		post.material_override = wood
-		gate.add_child(post)
-		post.position = Vector3(x, 1.9, 0)
-	# Runa que brilla: indica que se puede abrir
-	var rune := MeshInstance3D.new()
-	var rm := BoxMesh.new()
-	rm.size = Vector3(0.7, 0.7, 1.0)
-	rune.mesh = rm
-	rune.material_override = Mats.flat("rune", Color(0.3, 0.1, 0.02), 0.5, 0.0, Color(1.0, 0.45, 0.1), 3.0)
-	gate.add_child(rune)
-	rune.position = Vector3(0, 2.1, 0)
-	rune.rotation.z = PI * 0.25
-	var glow := OmniLight3D.new()
-	glow.light_color = Color(1.0, 0.5, 0.2)
-	glow.light_energy = 1.6
-	glow.omni_range = 6.0
-	glow.light_volumetric_fog_energy = 0.8
-	gate.add_child(glow)
-	glow.position = Vector3(0, 2.4, 1.5)
-	var lbl := _price_label("%s\n%d Brasas" % [ZONES[k]["name"], ZONES[k]["price"]])
-	gate.add_child(lbl)
-	lbl.position = Vector3(0, 4.4, 0)
-	add_child(gate)
-	gate.position = pos
-	gate.basis = Basis.looking_at(d, Vector3.UP)   # los troncos quedan a lo ancho del hueco
-	_gates[k] = gate
-	buyables.append({"type": "door", "zone": k, "pos": pos, "price": ZONES[k]["price"], "node": gate})
+		var a := float(i) * PI * 0.5
+		_bx(r, Vector3(3.0, 0.6, 0.1), w, Vector3(sin(a) * 1.45, 5.4, cos(a) * 1.45), Vector3(0, a, 0))
+	var roof := MeshInstance3D.new()
+	var pm := PrismMesh.new()
+	pm.size = Vector3(3.6, 1.2, 3.6)
+	roof.mesh = pm
+	roof.material_override = Mats.flat("thatch", Color(0.16, 0.12, 0.06), 0.95, 0.0)
+	r.add_child(roof)
+	roof.position = Vector3(0, 6.7, 0)
+	_bx(r, Vector3(0.6, 5.0, 0.08), w, Vector3(0, 2.5, 1.35), Vector3(0.15, 0, 0))
+	_lamp(r, Vector3(0, 5.6, 0), 2.0, 11.0)
+	_block(pos, 1.6)
 
 
-func _price_label(text: String) -> Label3D:
-	var l := Label3D.new()
-	l.text = text
-	l.billboard = BaseMaterial3D.BILLBOARD_ENABLED
-	l.font_size = 40
-	l.outline_size = 10
-	l.pixel_size = 0.012
-	l.modulate = Color(1.0, 0.8, 0.45)
-	l.outline_modulate = Color(0.05, 0.02, 0.0)
-	return l
+func _sawmill(pos: Vector3, rot_y: float) -> void:
+	var r := _root(pos, rot_y)
+	_bx(r, Vector3(1.6, 0.9, 4.0), _wood(), Vector3(0, 0.45, 0))
+	_cy(r, 0.45, 0.48, 3.6, Mats.bark(), Vector3(0, 1.35, 0.2), Vector3(PI * 0.5, 0, 0))
+	_cy(r, 0.7, 0.7, 0.05, Mats.flat("blade", Color(0.4, 0.4, 0.42), 0.3, 0.9), Vector3(0, 1.15, -1.3), Vector3(0, 0, PI * 0.5), 24)
+	var dust := MeshInstance3D.new()
+	var sm := SphereMesh.new()
+	sm.radius = 0.9
+	sm.height = 0.5
+	dust.mesh = sm
+	dust.material_override = Mats.flat("sawdust", Color(0.42, 0.33, 0.2), 0.95, 0.0)
+	r.add_child(dust)
+	dust.position = Vector3(1.4, 0.1, -1.2)
+	_solid(r, Vector3(1.7, 1.6, 4.1), Vector3(0, 0.8, 0))
+	_block_box(pos, Vector2(0.85, 2.05), rot_y)
 
 
-func _wall_buys() -> void:
-	for wb in WALL_BUYS:
-		var w: Dictionary = Items.WEAPONS[wb["weapon"]]
-		var root := Node3D.new()
-		add_child(root)
-		root.position = wb["pos"]
-		var face: Vector3 = wb["face"]
-		root.basis = Basis.looking_at(-face, Vector3.UP)
-		# Tabla de madera clavada en la empalizada con la silueta del arma tallada.
-		var board := MeshInstance3D.new()
-		var bm := BoxMesh.new()
-		bm.size = Vector3(1.9, 1.0, 0.12)
-		board.mesh = bm
-		board.material_override = Mats.flat("wall_board", Color(0.22, 0.15, 0.09), 0.85, 0.0)
-		root.add_child(board)
-		board.position = Vector3(0, 1.5, 0)
-		var sil := MeshInstance3D.new()
-		var sm := BoxMesh.new()
-		var sz: Vector3 = w["size"]
-		sm.size = Vector3(sz.z * 1.6, sz.y * 1.8, 0.04)
-		sil.mesh = sm
-		sil.material_override = Mats.flat("wall_chalk", Color(0.9, 0.85, 0.7), 0.6, 0.0, Color(1.0, 0.75, 0.4), 1.6)
-		root.add_child(sil)
-		sil.position = Vector3(0, 1.5, 0.08)
-		var light := OmniLight3D.new()
-		light.light_color = Color(1.0, 0.7, 0.4)
-		light.light_energy = 1.2
-		light.omni_range = 4.0
-		root.add_child(light)
-		light.position = Vector3(0, 1.6, 0.8)
-		var lbl := _price_label("%s · %d" % [w["name"], wb["price"]])
-		root.add_child(lbl)
-		lbl.position = Vector3(0, 2.4, 0.1)
-		var p: Vector3 = wb["pos"] + face * 0.8
-		_block(p, 2.0)
-		buyables.append({"type": "wall", "weapon": wb["weapon"], "pos": p, "price": wb["price"], "node": root})
+func _gas_station(pos: Vector3) -> void:
+	var r := _root(pos, 0.0)
+	var wall := Mats.flat("gas_wall", Color(0.45, 0.44, 0.4), 0.8, 0.05)
+	var red := Mats.flat("gas_red", Color(0.45, 0.06, 0.05), 0.6, 0.3)
+	_bx(r, Vector3(3.0, 2.6, 2.4), wall, Vector3(0, 1.3, 0))
+	_bx(r, Vector3(1.6, 0.8, 0.05), Mats.flat("car_glass", Color(0.015, 0.02, 0.025), 0.06, 0.85), Vector3(-0.5, 1.6, 1.22))
+	_bx(r, Vector3(0.8, 1.9, 0.05), Mats.flat("hole", Color(0.01, 0.01, 0.01), 1.0), Vector3(0.9, 0.95, 1.22))
+	_bx(r, Vector3(3.3, 0.15, 2.7), red, Vector3(0, 2.68, 0))
+	for x in [-2.6, 2.6]:
+		_cy(r, 0.16, 0.16, 3.5, Mats.flat("pillar", Color(0.5, 0.5, 0.5), 0.6, 0.5), Vector3(x, 1.75, 4.0))
+		_solid(r, Vector3(0.4, 3.5, 0.4), Vector3(x, 1.75, 4.0))
+		_block(pos + Vector3(x, 0, 4.0), 0.25)
+	_bx(r, Vector3(6.6, 0.3, 3.4), wall, Vector3(0, 3.6, 4.0))
+	_bx(r, Vector3(6.62, 0.14, 3.42), red, Vector3(0, 3.42, 4.0))
+	for x in [-1.1, 1.1]:
+		_bx(r, Vector3(0.6, 1.4, 0.5), red, Vector3(x, 0.7, 4.0))
+		_bx(r, Vector3(0.4, 0.25, 0.05), Mats.flat("pump_screen", Color(0.1, 0.12, 0.1), 0.4, 0.0, Color(0.3, 0.9, 0.4), 0.3 if x < 0 else 0.0), Vector3(x, 1.15, 4.26))
+		_solid(r, Vector3(0.6, 1.4, 0.5), Vector3(x, 0.7, 4.0))
+		_block(pos + Vector3(x, 0, 4.0), 0.4)
+	var sign := _price_label("GASOLINA")
+	sign.modulate = Color(0.8, 0.3, 0.2, 0.8)
+	sign.billboard = BaseMaterial3D.BILLBOARD_DISABLED
+	r.add_child(sign)
+	sign.position = Vector3(0, 3.6, 5.75)
+	_lamp(r, Vector3(0, 3.3, 4.0), 2.2, 10.0)
+	_solid(r, Vector3(3.0, 2.6, 2.4), Vector3(0, 1.3, 0))
+	_block_box(pos, Vector2(1.5, 1.2), 0.0)
 
 
-func _cabin(c: Vector3) -> void:
-	_block(c, 7.0)
+func _dock(pos: Vector3, rot_y: float) -> void:
+	var r := _root(pos, rot_y)
+	_bx(r, Vector3(1.8, 0.1, 6.0), _wood(), Vector3(0, 0.28, 0))
+	for x in [-0.85, 0.85]:
+		for z in [-2.7, 0.0, 2.7]:
+			_cy(r, 0.09, 0.1, 1.2, Mats.bark(), Vector3(x, 0.0, z))
+	_block_box(pos, Vector2(0.9, 3.0), rot_y)
+
+
+func _boat(pos: Vector3, rot_y: float) -> void:
+	var r := _root(pos, rot_y)
+	var mi := MeshInstance3D.new()
+	var sm := SphereMesh.new()
+	sm.radius = 1.0
+	sm.height = 2.0
+	sm.is_hemisphere = true
+	mi.mesh = sm
+	mi.material_override = _wood()
+	r.add_child(mi)
+	mi.scale = Vector3(0.85, 0.5, 2.2)
+	mi.position = Vector3(0, 0.0, 0)
+	_solid(r, Vector3(1.7, 0.6, 4.2), Vector3(0, 0.3, 0))
+	_block_box(pos, Vector2(0.85, 2.1), rot_y)
+
+
+func _cart(pos: Vector3, rot_y: float) -> void:
+	var r := _root(pos, rot_y)
+	_bx(r, Vector3(1.0, 0.4, 1.4), _wood(), Vector3(0, 0.6, 0), Vector3(0.2, 0, 0))
+	_cy(r, 0.32, 0.32, 0.12, Mats.flat("tire", Color(0.025, 0.025, 0.025), 0.92, 0.0), Vector3(0, 0.32, 0.8), Vector3(0, 0, PI * 0.5), 12)
+	_bx(r, Vector3(0.06, 0.06, 1.2), Mats.bark(), Vector3(-0.4, 0.55, -1.1), Vector3(-0.3, 0, 0))
+	_bx(r, Vector3(0.06, 0.06, 1.2), Mats.bark(), Vector3(0.4, 0.55, -1.1), Vector3(-0.3, 0, 0))
+	_solid(r, Vector3(1.0, 0.9, 1.6), Vector3(0, 0.45, 0))
+	_block(pos, 0.9)
+
+
+func _campfire(pos: Vector3) -> void:
+	var r := _root(pos, 0.0)
+	for i in 8:
+		var a := TAU * float(i) / 8.0
+		var st := MeshInstance3D.new()
+		var sm := SphereMesh.new()
+		sm.radius = 0.22
+		sm.height = 0.3
+		st.mesh = sm
+		st.material_override = Mats.rock()
+		r.add_child(st)
+		st.position = Vector3(cos(a) * 0.7, 0.1, sin(a) * 0.7)
+	var f := Node3D.new()
+	r.add_child(f)
+	Mats.make_fire(f, 0.45, 1.1, 0.7)
+	var l := OmniLight3D.new()
+	l.light_color = Color(1.0, 0.5, 0.2)
+	l.light_energy = 2.4
+	l.omni_range = 10.0
+	l.light_volumetric_fog_energy = 1.5
+	r.add_child(l)
+	l.position = Vector3(0, 1.2, 0)
+	fire_lights.append(l)
+	fire_base.append(l.light_energy)
+	Sfx.loop_3d("fire", r, -8.0, 16.0)
+	_solid(r, Vector3(1.6, 0.6, 1.6), Vector3(0, 0.3, 0))
+	_block(pos, 0.9)
+
+
+func _shed(pos: Vector3, face_to: Vector3) -> void:
+	var r := _root(pos, _face(pos, face_to))
+	for x in [-1.4, 1.4]:
+		_cy(r, 0.1, 0.12, 2.4, Mats.bark(), Vector3(x, 1.2, 0.9))
+		_cy(r, 0.1, 0.12, 2.0, Mats.bark(), Vector3(x, 1.0, -0.9))
+	_bx(r, Vector3(3.3, 0.1, 2.4), Mats.flat("thatch", Color(0.16, 0.12, 0.06), 0.95, 0.0), Vector3(0, 2.25, 0), Vector3(-0.2, 0, 0))
+	for i in 5:
+		_cy(r, 0.18, 0.2, 2.6, Mats.bark(), Vector3(-0.9 + (i % 3) * 0.4, 0.2 + int(i / 3) * 0.36, -0.4 + (i % 2) * 0.1), Vector3(0, 0, PI * 0.5), 8)
+	_solid(r, Vector3(3.0, 2.3, 2.0), Vector3(0, 1.15, 0))
+	_block_box(pos, Vector2(1.5, 1.0), r.rotation.y)
+
+
+func _cabin(pos: Vector3, rot_y: float) -> void:
+	var r := _root(pos, rot_y)
 	var wood := Mats.bark()
 	var walls := [
 		[Vector3(0, 1.4, -3.0), Vector3(8.0, 2.8, 0.4)],
@@ -749,42 +1542,66 @@ func _cabin(c: Vector3) -> void:
 		[Vector3(2.6, 1.4, 3.0), Vector3(2.8, 2.8, 0.4)],
 	]
 	for wdef in walls:
-		var body := StaticBody3D.new()
-		var cs := CollisionShape3D.new()
-		var box := BoxShape3D.new()
-		box.size = wdef[1]
-		cs.shape = box
-		body.add_child(cs)
-		var mi := MeshInstance3D.new()
-		var bm := BoxMesh.new()
-		bm.size = wdef[1]
-		mi.mesh = bm
-		mi.material_override = wood
-		body.add_child(mi)
-		add_child(body)
-		body.position = c + wdef[0]
+		_bx(r, wdef[1], wood, wdef[0])
+		_solid(r, wdef[1], wdef[0])
 	var roof := MeshInstance3D.new()
 	var pm := PrismMesh.new()
 	pm.size = Vector3(9.0, 2.2, 7.0)
 	roof.mesh = pm
 	roof.material_override = Mats.flat("roof", Color(0.12, 0.09, 0.07), 0.9, 0.0)
-	add_child(roof)
-	roof.position = c + Vector3(0, 3.9, 0)
-	var lamp := OmniLight3D.new()
-	lamp.light_color = Color(1.0, 0.6, 0.25)
-	lamp.light_energy = 2.0
-	lamp.omni_range = 7.0
-	add_child(lamp)
-	lamp.position = c + Vector3(0, 2.2, 0)
+	r.add_child(roof)
+	roof.position = Vector3(0, 3.9, 0)
+	_lamp(r, Vector3(0, 2.2, 0), 2.0, 7.0)
+	_lamp(r, Vector3(1.6, 2.3, 3.4), 1.2, 5.0)
+	_block_box(pos, Vector2(4.2, 3.2), rot_y)
+
+
+func _chapel(pos: Vector3, rot_y: float) -> void:
+	var r := _root(pos, rot_y)
+	var stone := Mats.rock()
+	var parts := [
+		[Vector3(7.0, 4.0, 0.5), Vector3(0, 2.0, -4.0)],
+		[Vector3(0.5, 3.2, 8.0), Vector3(-3.5, 1.6, 0)],
+		[Vector3(0.5, 2.0, 5.0), Vector3(3.5, 1.0, -1.5)],
+		[Vector3(1.2, 4.5, 0.6), Vector3(-2.6, 2.25, 4.0)],
+		[Vector3(1.2, 3.0, 0.6), Vector3(2.6, 1.5, 4.0)],
+	]
+	for p in parts:
+		_bx(r, p[0], stone, p[1])
+		_solid(r, p[0], p[1])
+	_bx(r, Vector3(3.6, 0.7, 0.6), stone, Vector3(-0.9, 4.3, 4.0), Vector3(0, 0, 0.12))
+	for i in 3:
+		_cy(r, 0.14, 0.16, 7.6, Mats.bark(), Vector3(0, 4.1, -2.5 + i * 2.2), Vector3(0, 0, PI * 0.5), 8)
+	_cy(r, 0.14, 0.16, 6.0, Mats.bark(), Vector3(1.0, 1.4, 1.5), Vector3(0.3, 0.4, 1.0), 8)
+	for i in 6:
+		var rub := MeshInstance3D.new()
+		var sm := SphereMesh.new()
+		sm.radius = 0.4
+		sm.height = 0.5
+		rub.mesh = sm
+		rub.material_override = stone
+		r.add_child(rub)
+		rub.position = Vector3(rng.randf_range(2.0, 4.2), 0.15, rng.randf_range(0.0, 3.5))
+	var l := OmniLight3D.new()
+	l.light_color = Color(0.5, 0.7, 1.0)
+	l.light_energy = 1.4
+	l.omni_range = 9.0
+	l.light_volumetric_fog_energy = 2.0
+	r.add_child(l)
+	l.position = Vector3(0, 3.0, 0)
+	_block_box(pos, Vector2(3.75, 4.3), rot_y)
 
 
 func _graves(c: Vector3) -> void:
 	var stone := Mats.rock()
-	for i in 14:
-		var p := c + Vector3(rng.randf_range(-22, 22), 0, rng.randf_range(-9, 9))
-		if not _free_at(p, 1.0):
-			continue
-		_block(p, 1.2)
+	var placed := 0
+	var tries := 0
+	while placed < 16 and tries < 200:
+		tries += 1
+		var p := c + Vector3(rng.randf_range(-12, 12), 0, rng.randf_range(-11, 6))
+		if absf(p.x - c.x) < 2.5 or not _free_at(p, 1.0):
+			continue   # deja libre el pasillo central
+		_block(p, 0.6)
 		var body := StaticBody3D.new()
 		var cs := CollisionShape3D.new()
 		var box := BoxShape3D.new()
@@ -802,12 +1619,4 @@ func _graves(c: Vector3) -> void:
 		add_child(body)
 		body.position = p
 		body.rotation = Vector3(rng.randf_range(-0.12, 0.12), rng.randf_range(-0.4, 0.4), rng.randf_range(-0.12, 0.12))
-
-
-func _logs_in_west(count: int) -> void:
-	# Sendero de troncos: troncos caídos extra en la zona oeste (en 0.4b serán saltables).
-	for i in count:
-		var p := Vector3(rng.randf_range(-HALF + 5, -EDGE - 4), 0, rng.randf_range(-EDGE + 3, EDGE - 3))
-		if not _free_at(p, 3.0):
-			continue
-		_one_log(p)
+		placed += 1

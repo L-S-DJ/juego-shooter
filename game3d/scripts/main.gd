@@ -58,6 +58,7 @@ func _ready() -> void:
 	game.add_child(player)
 	player.global_position = Vector3(0, 0.1, 0)
 	player.main = self
+	world.flow_target = player
 
 	camera = Camera3D.new()
 	camera.fov = 50.0
@@ -167,6 +168,37 @@ func try_buy(b: Dictionary) -> void:
 	if game_over:
 		return
 	var price: int = b["price"]
+	if b.has("used") and b["used"] == wave:
+		hud.toast("Ya se usó en esta ronda; vuelva en la siguiente")
+		return
+	if b["type"] == "search":
+		player.start_search(b)
+		return
+	if b["type"] == "heal" and player.health >= player.max_health:
+		hud.toast("Su salud ya está al máximo")
+		return
+	if b["type"] in ["trunk", "ammo", "heal"]:
+		if money < price:
+			_no_money(price)
+			return
+		if b["type"] == "ammo" and not player.refill_all():
+			hud.toast("Munición completa")
+			return
+		money -= price
+		hud.money_pop(-price)
+		Sfx.play("buy", null, -2.0, 0.0)
+		if b["type"] == "trunk":
+			b["used"] = wave
+			_drop(_random_loot(), b["pos"] + Vector3(randf_range(-0.4, 0.4), 0, randf_range(-0.4, 0.4)))
+			hud.toast("Maletero abierto")
+		elif b["type"] == "ammo":
+			hud.toast("Munición recargada")
+		else:
+			b["used"] = wave
+			player.health = player.max_health
+			Sfx.play("heal", null, -2.0, 0.0)
+			hud.toast("Salud restablecida")
+		return
 	if b["type"] == "door":
 		if money < price:
 			_no_money(price)
@@ -204,6 +236,19 @@ func try_buy(b: Dictionary) -> void:
 			hud.toast("Comprado: %s" % Items.WEAPONS[id]["name"])
 
 
+## Caja registrada: Brasas o munición. Se repone en la ronda siguiente.
+func finish_search(b: Dictionary) -> void:
+	b["used"] = wave
+	Sfx.play("pickup", null, -3.0, 0.0)
+	if randf() < 0.6:
+		var n := randi_range(2, 6) * 10
+		add_money(n)
+		hud.toast("Encontró %d Brasas" % n)
+	else:
+		_drop(_random_ammo(), b["pos"] + Vector3(0.8, 0, 0.8))
+		hud.toast("Encontró munición")
+
+
 func _no_money(price: int) -> void:
 	Sfx.play("empty", null, -2.0, 0.0)
 	hud.toast("Faltan %d Brasas" % (price - money))
@@ -211,6 +256,16 @@ func _no_money(price: int) -> void:
 
 ## Precio que se muestra en el aviso de compra (la munición cuesta la mitad).
 func buy_label(b: Dictionary) -> String:
+	var used: bool = b.has("used") and b["used"] == wave
+	match b["type"]:
+		"search":
+			return "Caja registrada (se repone en la próxima ronda)" if used else "[E] Registrar caja"
+		"trunk":
+			return "Maletero vacío (próxima ronda)" if used else "[E] Abrir maletero · 250 Brasas"
+		"ammo":
+			return "[E] Cajón de munición (todas sus armas) · 600 Brasas"
+		"heal":
+			return "Curación agotada (próxima ronda)" if used else "[E] Curación completa · 500 Brasas"
 	if b["type"] == "door":
 		return "[E] Abrir %s · %d Brasas" % [world.ZONES[b["zone"]]["name"], b["price"]]
 	var w: Dictionary = Items.WEAPONS[b["weapon"]]
@@ -236,6 +291,7 @@ func _update_camera(delta: float) -> void:
 	var shake: float = player.take_shake()
 	var off := Vector3(randf_range(-1, 1), randf_range(-1, 1), randf_range(-1, 1)) * shake * 0.6
 	camera.global_position = _cam_pos + off
+	RenderingServer.global_shader_parameter_set("player_pos", player.global_position)
 	camera.look_at(_cam_pos - CAM_OFFSET + off * 0.5, Vector3.UP)
 
 
@@ -322,6 +378,8 @@ func _spawn_enemy() -> void:
 func _on_enemy_died(e: Node3D) -> void:
 	kills += 1
 	add_money(60)
+	if e.get("last_crit") == true:
+		add_money(20)   # baja con golpe crítico
 	# Las armas ya no salen de los enemigos: se compran (pared y, en 0.4c, Relicario).
 	var r := randf()
 	if r < 0.30:
@@ -414,14 +472,17 @@ func _initial_loot() -> void:
 
 
 # ------------------------------------------------------------------ efectos
-func damage_number(pos: Vector3, dmg: float) -> void:
+func damage_number(pos: Vector3, dmg: float, crit: bool = false) -> void:
 	var l := Label3D.new()
-	l.text = str(int(round(dmg)))
+	l.text = ("¡CRÍTICO! %d" % int(round(dmg))) if crit else str(int(round(dmg)))
 	l.billboard = BaseMaterial3D.BILLBOARD_ENABLED
 	l.no_depth_test = true
 	l.font_size = 48
 	l.outline_size = 10
 	l.modulate = Color(1.0, 0.9, 0.4) if dmg < 30.0 else Color(1.0, 0.45, 0.2)
+	if crit:
+		l.font_size = 72
+		l.modulate = Color(1.0, 0.35, 0.05)
 	l.pixel_size = 0.01
 	game.add_child(l)
 	l.global_position = pos + Vector3(randf_range(-0.3, 0.3), 0.6, randf_range(-0.3, 0.3))

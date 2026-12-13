@@ -10,6 +10,25 @@ uniform float sway = 0.35;
 instance uniform float burn = 0.0;
 instance uniform float seed = 0.0;
 
+// v0.4a2: lo que queda entre la cámara y el jugador se vuelve transparente (tramado),
+// para que los árboles no tapen la acción. player_pos es un uniform global (project.godot).
+global uniform vec3 player_pos;
+varying vec3 wpos_fade;
+const float BAYER[16] = float[](0.0, 8.0, 2.0, 10.0, 12.0, 4.0, 14.0, 6.0, 3.0, 11.0, 1.0, 9.0, 15.0, 7.0, 13.0, 5.0);
+
+void occlusion_fade(vec3 cam, vec2 frag) {
+	vec3 tgt = player_pos + vec3(0.0, 1.0, 0.0);
+	vec3 seg = tgt - cam;
+	float t = clamp(dot(wpos_fade - cam, seg) / dot(seg, seg), 0.0, 1.0);
+	float d = length(wpos_fade - (cam + seg * t));
+	float fade = (1.0 - smoothstep(2.5, 5.0, d)) * step(t, 0.97) * smoothstep(1.2, 2.2, wpos_fade.y);
+	int ix = int(mod(frag.x, 4.0));
+	int iy = int(mod(frag.y, 4.0));
+	if (fade * 0.9 > (BAYER[ix + iy * 4] + 0.5) / 16.0) {
+		discard;
+	}
+}
+
 void vertex() {
 	vec3 w = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
 	float h = clamp(VERTEX.y + 1.0, 0.0, 3.0);
@@ -17,9 +36,11 @@ void vertex() {
 	s += sin(TIME * 2.7 + w.x * 0.9) * 0.02 * h;
 	VERTEX.x += s;
 	VERTEX.z += s * 0.6;
+	wpos_fade = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
 }
 
 void fragment() {
+	occlusion_fade(CAMERA_POSITION_WORLD, FRAGCOORD.xy);
 	vec2 uv = UV * vec2(5.0, 3.0) + vec2(seed);
 	float n = texture(leaf_noise, uv).r;
 	float n2 = texture(leaf_noise, uv * 2.3 + vec2(0.3)).r;

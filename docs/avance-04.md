@@ -23,13 +23,13 @@ Plan completo: [[juego-shooter/docs/brief-04|brief-04]]. Código en `game3d/`.
 | Fase | Estado | Quién | Fecha |
 |---|---|---|---|
 | 0.4a · curva de velocidad, Brasas, zonas, armas de pared + menú | **hecho** | claude-code | 2026-12-13 |
-| 0.4a2 · mapa ramificado, estructuras, compras en estructuras, golpe crítico (+ navegación adelantada de 0.4b) | **esperando OK de Leonardo** | — | — |
+| 0.4a2 · mapa ramificado, estructuras, compras en estructuras, golpe crítico (+ navegación adelantada de 0.4b) | **hecho** | claude-code | 2026-12-13 |
 | 0.4b · salto, salto ágil (la navegación pasa a 0.4a2) | pendiente | — | — |
 | 0.4c · Relicario, armas nuevas, Forja | pendiente | — | — |
 | 0.4d · Brebajes, Reliquias | pendiente | — | — |
 | 0.4e · enemigos nuevos, ronda especial, jefe, rendimiento | pendiente | — | — |
 
-## 0.4a2 · plan (pedido de Leonardo tras probar v0.4a, 2026-12-13)
+## 0.4a2 · plan aprobado (pedido de Leonardo tras probar v0.4a, 2026-12-13)
 Pedido: mapa con ramificaciones (menos cuadrado), estructuras decorativas (chozas, autos…), golpe crítico, y cosas que comprar dentro de las estructuras.
 
 ### Mapa ramificado (sustituye la cruz de 5 zonas)
@@ -62,6 +62,23 @@ Pedido: mapa con ramificaciones (menos cuadrado), estructuras decorativas (choza
 ### Arte
 Estructuras hechas por código con piezas simples (mismo estilo que v0.4a). Modelos gratuitos CC0 (Kenney, Poly Haven) solo con aprobación de Leonardo.
 
+## 0.4a2 · detalle (hecho 2026-12-13)
+- [x] Mapa ramificado: 6 claros irregulares + 7 senderos curvos; el resto es bosque cerrado (972 árboles y 503 arbustos con MultiMesh). 8 zonas: las 7 del plan + **Atajo del bosque** (750, Campamento ↔ Carretera; tiene puerta en sus dos extremos)
+- [x] 8 puertas de pago con dos carteles (uno a cada lado); al pagar se abren todas las puertas de esa zona
+- [x] Estructuras hechas por código: chozas, fogata, carretilla, aserradero, torre de vigilancia, muelle, bote, auto hundido, 4 autos (uno quemado), gasolinera, cabaña, cobertizo, capilla y 16 tumbas
+- [x] Compras en estructuras (33 en total): armas de pared (Escopeta 500, Subfusil 1000, Rifle 1200), cajones de munición 600, estación de curación 500, maleteros 250 y cajas registrables gratis (E, 1,5 s); maletero, curación y cajas: una vez por ronda
+- [x] Golpe crítico: 8 % + 2 % por rareza, daño ×2, una tirada por disparo, número naranja «¡CRÍTICO!», sonido `crit`, +20 Brasas si la baja es por crítico
+- [x] Navegación de enemigos: campo de flujo en rejilla (ver notas)
+- [x] Árboles que tapan al jugador se desvanecen (tramado) y labels de compra solo a menos de 16 m
+- [x] Más luz: ambiente 0,7, luna 0,5 y una luz azulada sobre cada claro
+- [x] Verificado y exportado a `build/v0.4a2.exe`
+
+## Verificación de 0.4a2 (2026-12-13)
+- Headless (menú y partida, 600 cuadros): 0 errores de script y de shader.
+- Prueba de humo con `--fixed-fps 60` (24 comprobaciones): zonas y puertas, bosque cerrado entre zonas, el flujo no entra en zonas cerradas, conectividad (9 de 1432 celdas sin ruta, rincones), todos los spawns con ruta, las 33 compras alcanzables, tasa de crítico (8,1 % común y 15,8 % legendario en 3000 disparos), puertas, curación y maletero una vez por ronda, cajón de munición, registrar caja, enemigos que llegan al Campamento por el Sendero y ninguno dentro del bosque, pausa, fin de partida y menú. **0 fallos.**
+- Con ventana (RTX 2050, 1600×900, sin V-Sync): 63-69 FPS (v0.4a: 89). El coste viene sobre todo del bosque denso; reducir en 0.4e si hace falta.
+- `build/v0.4a2.exe` (109 274 400 bytes). Igual que v0.4a, Windows puede bloquearlo por ser un .exe sin firmar.
+
 ## 0.4a · detalle
 - [x] Curva de velocidad por ronda (55 → 100 %) y «despertar» de 2 s al 70 %
 - [x] Rondas: cantidad 6+3n (≤10) y luego +5; vida +12 % hasta la 9 y ×1,08 después; máx. 24 vivos; descanso 10 s; Retroceso salta el descanso
@@ -86,14 +103,17 @@ Estructuras hechas por código con piezas simples (mismo estilo que v0.4a). Mode
 ## Notas técnicas para el siguiente
 - **Escenas:** `scenes/menu.tscn` (`scripts/menu.gd`) es la escena de inicio; «Jugar» → elegir mapa → `scenes/main.tscn`. `main.go_to_menu()` vuelve.
 - **Opciones:** `scripts/settings.gd` (estático, `user://ajustes.cfg`): `volumen`, `calidad` (`alta`/`baja`), `pantalla_completa`. `world.gd` lee la calidad al construir el entorno.
-- **Zonas** (`world.gd`): `ZONES` (0 claro, 1 oeste, 2 este, 3 norte, 4 sur), `zone_of(pos)`, `zone_open[]`, `open_zone(k)`. El claro va de -20 a 20; cada puerta está en `dir * 20`.
-- **Compras:** `world.buyables` (puertas y `WALL_BUYS`). El jugador calcula `nearest_buy`; E llama a `main.try_buy(b)`. La munición de pared cuesta la mitad: llena el cargador y suma 4 cargadores.
-- **Dinero:** `main.money` / `main.add_money(n)` (también suma a `score`). Impacto +10 en `player._shoot`; baja +60 en `main._on_enemy_died`; ronda +50×n en `_wave_cleared`.
+- **Mapa (0.4a2, `world.gd`):** rejilla de `CELL` 1,5 m, `N` 80 sobre [-60, 60]. `CLEARINGS` y `PATHS` definen lo caminable (`walk`); `cell_zone` da la zona de cada celda (el primer elemento que la contiene gana, por eso importa el orden de `PATHS`). `blocked` marca celdas ocupadas por estructuras (`_block`, `_block_box`). `zone_of(pos)` devuelve -1 en el bosque. `passable(c)` = caminable, no bloqueada y zona abierta.
+- **Zonas:** `ZONES` (0 Claro, 1 Sendero, 2 Campamento, 3 Orilla, 4 Carretera, 5 Cabaña, 6 Cementerio, 7 Atajo), `zone_open[]`, `open_zone(k)`. `GATES` = [sendero, en qué extremo, zona que abre].
+- **Navegación:** campo de flujo. `world.flow_target` = jugador; cada 0,2 s `compute_flow()` hace un BFS desde su celda. El enemigo llama a `world.flow_dir(pos)` (vecino de 8 con menor distancia, sin cortar esquinas) cuando está a más de 2,5 m. Se eligió en vez de NavigationAgent3D porque las zonas se abren durante la partida y hay hasta 24 enemigos. Si hay un muro entre enemigo y jugador, no golpea (`_clear_to_target`).
+- **Compras:** `world.buyables` con `type`: `door`, `wall`, `ammo`, `heal`, `trunk`, `search`. El jugador calcula `nearest_buy`; E llama a `main.try_buy(b)` (`search` inicia `player.start_search`, que termina en `main.finish_search`). «Una vez por ronda» = `b["used"] == wave`. Las etiquetas se ven a menos de 16 m (`world._labels`).
+- **Crítico:** `Items.crit_chance(rarity)`, `CRIT_MULT`; tirada en `player._shoot`, marca `enemy.last_crit`; `main.damage_number(pos, dmg, crit)`.
+- **Desvanecido de árboles:** uniform global `player_pos` (declarado en `project.godot [shader_globals]`, se actualiza en `main._update_camera`). `foliage.gdshader` y `bark.gdshader` descartan con tramado Bayer lo que está cerca de la línea cámara → jugador.
+- **Dinero:** `main.money` / `main.add_money(n)`. Impacto +10 en `player._shoot`; baja +60 (+20 si es crítico); ronda +50×n.
 - **Rondas:** `main.enemies_for_round`, `hp_mult_for_round`, `speed_mult_for_round` (`SPEED_CURVE`).
-- **Enemigos:** `enemy.setup(kind, player, hp_mult, speed_mult, world)`. `world.route()` lleva al enemigo por la puerta (el mapa es una estrella alrededor del claro). Si hay un muro entre el enemigo y el jugador, no golpea (rayo en `_clear_to_target`). **0.4b** debe sustituir `route()` por una malla de navegación si los obstáculos saltables rompen las rutas rectas.
 - **Armas:** se compran; ya no salen del suelo ni de los enemigos. `main._random_weapon()` queda para el Relicario (0.4c). La pistola usa `"infinite": true`.
-- **Troncos del sendero:** `world._logs_in_west()` los coloca; serán los obstáculos saltables de 0.4b.
-- **Sonidos nuevos:** `buy`, `door` (en `sfx.gd`).
+- **Troncos:** `world._one_log(p, rot_y)` los pone y bloquea su caja en la rejilla; en el Sendero van alineados con el camino. **0.4b** debe marcarlos como saltables (que el jugador los pase saltando) sin abrirlos para el flujo de los enemigos, o darles un rodeo.
+- **Sonidos:** `buy`, `door`, `crit` (en `sfx.gd`).
 
 <!-- orden-vault:inicio -->
 ## Navegación

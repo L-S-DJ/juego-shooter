@@ -421,6 +421,11 @@ func _process(delta: float) -> void:
 		_action_bar.max_value = player.reload_total
 		_action_bar.value = player.reload_t
 		_action_bar.visible = true
+	elif player.searching:
+		_action_lbl.text = "Registrando…"
+		_action_bar.max_value = player.search_total
+		_action_bar.value = player.search_t
+		_action_bar.visible = true
 	elif player.using:
 		_action_lbl.text = "Usando %s…" % Items.item_name(it)
 		_action_bar.max_value = player.use_total
@@ -434,7 +439,7 @@ func _process(delta: float) -> void:
 	if not player.nearest_buy.is_empty() and main != null:
 		_prompt.text = main.buy_label(player.nearest_buy)
 		var nb: Dictionary = player.nearest_buy
-		var cost: int = int(nb["price"])
+		var cost: int = int(nb.get("price", 0))
 		if nb["type"] == "wall" and player.has_weapon(nb["weapon"]) >= 0:
 			cost = cost / 2
 		_prompt.add_theme_color_override("font_color", Color(1, 0.95, 0.8) if main.money >= cost else Color(1.0, 0.5, 0.4))
@@ -464,7 +469,7 @@ func _inventory_text() -> String:
 		if s["kind"] == "weapon":
 			var w: Dictionary = Items.WEAPONS[s["id"]]
 			var dmg: float = w["damage"] * Items.RARITY_DAMAGE[s["rarity"]]
-			t += "%s%d · [color=#%s]%s (%s)[/color] — daño %d%s · cargador %d/%d\n" % [mark, i + 1, col, w["name"], Items.RARITY_NAMES[s["rarity"]], int(dmg), (" x%d" % w["pellets"]) if w["pellets"] > 1 else "", s["mag"], w["mag"]]
+			t += "%s%d · [color=#%s]%s (%s)[/color] — daño %d%s · crítico %d %% · cargador %d/%d\n" % [mark, i + 1, col, w["name"], Items.RARITY_NAMES[s["rarity"]], int(dmg), (" x%d" % w["pellets"]) if w["pellets"] > 1 else "", int(round(Items.crit_chance(s["rarity"]) * 100.0)), s["mag"], w["mag"]]
 		else:
 			var c: Dictionary = Items.CONSUMABLES[s["id"]]
 			var eff := ("+%d salud (hasta %d)" % [c["heal"], c["cap"]]) if c["heal"] > 0 else ("+%d escudo (hasta %d)" % [c["shield"], c["cap"]])

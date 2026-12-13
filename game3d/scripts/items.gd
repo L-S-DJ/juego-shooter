@@ -10,6 +10,14 @@ const RARITY_COLORS := [
 	Color(1.0, 0.65, 0.1),
 ]
 const RARITY_DAMAGE := [1.0, 1.08, 1.16, 1.25, 1.35]
+## Golpe crítico: probabilidad = base + por nivel de rareza; daño × CRIT_MULT. Una tirada por disparo.
+const CRIT_BASE := 0.08
+const CRIT_PER_RARITY := 0.02
+const CRIT_MULT := 2.0
+
+
+static func crit_chance(rarity: int) -> float:
+	return CRIT_BASE + CRIT_PER_RARITY * rarity
 
 const AMMO_NAMES := {"ligera": "Ligera", "media": "Media", "cartuchos": "Cartuchos"}
 const AMMO_MAX := 999

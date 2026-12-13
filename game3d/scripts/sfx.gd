@@ -228,6 +228,7 @@ func _build_all() -> void:
 	# v0.4a: compra (moneda) y puerta de troncos que se hunde
 	streams["buy"] = _to_stream(_tone(0.35, [1046.5, 1568.0], 0.003, 0.25, 0, 0.4, 0.0))
 	streams["door"] = _to_stream(_tone(1.1, [55.0, 82.0, 110.0], 0.02, 0.6, 1, 0.55, -0.35))
+	streams["crit"] = _to_stream(_tone(0.22, [1760.0, 2637.0], 0.002, 0.18, 2, 0.35, -0.6))
 	streams["pickup"] = _to_stream(_tone(0.28, [880.0, 1320.0], 0.005, 0.15, 0, 0.45, 0.8))
 	streams["ammo"] = _to_stream(_tone(0.18, [520.0, 780.0], 0.003, 0.1, 2, 0.35, 0.3))
 	streams["heal"] = _to_stream(_tone(0.9, [440.0, 554.4, 659.3], 0.2, 0.4, 0, 0.4, 0.35))

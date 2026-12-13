@@ -32,6 +32,10 @@ var use_t := 0.0
 var use_total := 1.0
 var nearest_pickup = null              # pickup.gd
 var nearest_buy: Dictionary = {}       # compra del mapa más cercana (world.buyables)
+var searching := false                 # registrando una caja (E, 1,5 s)
+var search_t := 0.0
+var search_total := 1.5
+var _search_b: Dictionary = {}
 var aim_point := Vector3.ZERO
 
 var camera: Camera3D
@@ -222,6 +226,28 @@ func select_slot(i: int) -> void:
 func _cancel_actions() -> void:
 	reloading = false
 	using = false
+	searching = false
+
+
+## Registrar una caja: barra de 1,5 s; se cancela si se aleja.
+func start_search(b: Dictionary) -> void:
+	_cancel_actions()
+	searching = true
+	search_t = 0.0
+	_search_b = b
+
+
+func _update_search(delta: float) -> void:
+	if not searching:
+		return
+	if (_search_b["pos"] as Vector3).distance_to(global_position) > 2.8:
+		searching = false
+		return
+	search_t += delta
+	if search_t >= search_total:
+		searching = false
+		if main != null:
+			main.finish_search(_search_b)
 
 
 # ------------------------------------------------------------------ ciclo
@@ -267,6 +293,7 @@ func _physics_process(delta: float) -> void:
 
 	_update_reload(delta)
 	_update_use(delta)
+	_update_search(delta)
 	_update_fire()
 	_update_nearest_pickup()
 	_muzzle_light.light_energy = maxf(_muzzle_light.light_energy - delta * 60.0, 0.0)
@@ -322,6 +349,10 @@ func _shoot(it: Dictionary, w: Dictionary) -> void:
 	aim_dir = aim_dir.normalized() if aim_dir.length() > 0.01 else -_model.global_transform.basis.z
 	var space := get_world_3d().direct_space_state
 	var dmg: float = w["damage"] * Items.RARITY_DAMAGE[it["rarity"]]
+	var crit := randf() < Items.crit_chance(it["rarity"])
+	if crit:
+		dmg *= Items.CRIT_MULT
+	var crit_hit := false
 	var moving_pen := 1.6 if Vector2(velocity.x, velocity.z).length() > 1.0 else 1.0
 	var excl: Array[RID] = [get_rid()]
 	var hit_enemies: Array = []
@@ -336,16 +367,21 @@ func _shoot(it: Dictionary, w: Dictionary) -> void:
 			end = res["position"]
 			var col = res["collider"]
 			if col != null and col.has_method("take_damage"):
+				if col.get("last_crit") != null:
+					col.set("last_crit", crit)
+					crit_hit = crit_hit or crit
 				col.take_damage(dmg, global_position)
 				if not hit_enemies.has(col):
 					hit_enemies.append(col)
 				Sfx.play("hit", end, -6.0, 0.2)
 				Mats.burst(get_parent(), end, Color(0.5, 1.0, 0.5), 8, 4.0, 0.15)
 				if main != null:
-					main.damage_number(end, dmg)
+					main.damage_number(end, dmg, crit)
 			else:
 				Mats.burst(get_parent(), end, Color(1.0, 0.7, 0.3), 6, 3.0, 0.1)
 		_tracer(origin, end)
+	if crit_hit:
+		Sfx.play("crit", null, -3.0, 0.05)
 	# Brasas: +10 por disparo que impacta sin matar (una vez por criatura); la baja paga aparte.
 	if main != null:
 		for e in hit_enemies:
@@ -499,6 +535,23 @@ func give_weapon(id: String) -> void:
 	_cancel_actions()
 	selected = free_i
 	_refresh_gun()
+
+
+## Cajón de munición: llena cargadores y suma 6 cargadores de reserva a cada arma que lleva.
+## Devuelve false si no había nada que llenar.
+func refill_all() -> bool:
+	var did := false
+	for s in slots:
+		if s.is_empty() or s["kind"] != "weapon":
+			continue
+		var w: Dictionary = Items.WEAPONS[s["id"]]
+		if w.get("infinite", false):
+			continue
+		if s["mag"] < w["mag"] or ammo[w["ammo"]] < Items.AMMO_MAX:
+			did = true
+		s["mag"] = w["mag"]
+		ammo[w["ammo"]] = mini(ammo[w["ammo"]] + int(w["mag"]) * 6, Items.AMMO_MAX)
+	return did
 
 
 ## Munición de pared: llena el cargador y suma 4 cargadores a la reserva.

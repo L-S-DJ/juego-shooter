@@ -8,6 +8,14 @@ descripcion: Historia de juego-shooter; la entrada más nueva arriba. Solo se a�
 
 Entrada nueva arriba. Estado actual: [[juego-shooter/ultimo-avance|último avance]].
 
+## 2026-12-13 13:01 · claude-code (Opus 5.5) · v0.4a2 mapa ramificado
+- Leonardo dio el OK al plan 0.4a2 con los valores recomendados.
+- `world.gd` rehecho: rejilla de 1,5 m, 6 claros + 7 senderos curvos, 8 zonas (se añadió «Atajo del bosque» 750), 8 puertas, bosque cerrado con MultiMesh (972 árboles), estructuras por código y 33 compras. Navegación por campo de flujo (BFS cada 0,2 s) en vez de NavigationAgent3D.
+- Golpe crítico (`items.gd`, `player.gd`, `main.gd`), compras nuevas (munición, curación, maletero, registrar) en `main.gd`/`player.gd`/`hud.gd`, sonidos `buy`/`door`/`crit`.
+- Problemas encontrados y resueltos: celdas del bosque contaban como zona 0; spawns sin ruta (filtro por alcanzables); troncos que cerraban el Sendero; árboles que tapaban al jugador (desvanecido con uniform global `player_pos`); escena muy oscura (más luz); etiquetas cortadas.
+- Verificación: 0 errores headless; prueba de humo (24 comprobaciones) 0 fallos; 63-69 FPS con ventana (antes 89). Export: `build/v0.4a2.exe` (109 274 400 bytes).
+- Costo: una sesión de Claude Code, sin gastos externos.
+
 ## 2026-12-13 13:00 · claude-code (Opus 5.5) · subida a GitHub
 - Pedido de Leonardo: subir el proyecto a GitHub e invitar a cremita222.
 - Repo **privado** `L-S-DJ/juego-shooter` (rama `main`), 102 archivos. Autor del commit con correo noreply. `.gitignore`: `build/` (exe de 104 MB, sobre el límite de 100 MB), `.godot/`, `.claude/`, `.ccgui/`. Revisado: sin llaves ni tokens.
