@@ -10,6 +10,7 @@ descripcion: Estado del shooter: v0.4a (modo supervivencia con menú, Brasas, zo
 - **Modo supervivencia** aprobado por Leonardo (aparte de la historia). Plan: `docs/brief-04.md`. **Lista de avance por fases: `docs/avance-04.md`** (leer antes de tocar `game3d/`).
 - **v0.4a hecha** (`game3d/`, Godot 4.7.2 Forward+): menú principal con selector de mapa y opciones, pausa y fin de partida con botones, Brasas (dinero), 5 zonas con puertas de pago, 3 armas de pared, pistola inicial infinita, curva de velocidad de enemigos (55 % → 100 % en la ronda 6), rondas nuevas. Verificada (0 errores; prueba de humo con 22 comprobaciones y 0 fallos) y exportada a `build/v0.4a.exe`.
 - Aviso: el Control inteligente de aplicaciones de Windows bloqueó la ejecución de `v0.4a.exe` en esta PC (.exe nuevo sin firmar).
+- **GitHub (privado):** https://github.com/L-S-DJ/juego-shooter (rama `main`). Colaborador invitado: cremita222 (escritura; debe aceptar la invitación). `build/` no se sube (los .exe pasan de 100 MB).
 - v0.1–v0.3 siguen en `build/`. Nombre del juego: por definir. Móvil descartado.
 
 ## Entregas vigentes

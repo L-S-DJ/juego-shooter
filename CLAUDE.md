@@ -23,7 +23,8 @@
 - Pendientes: historia (`00`, sesión aparte), GDD (`01`), marketing (`02`), precios de DLC, y acceso anticipado en Steam (se decide cuando se llegue a la fase de subida a Steam).
 - v0.3 (3D, Godot Forward+) en `game3d/`: mapa 1 «Bosque tenebroso» (ver `docs/brief-03.md`). Compilada sin errores y exportada a `build/v0.3.exe` (2026-12-13).
 - **Modo supervivencia** (aprobado): plan `docs/brief-04.md`, avance por fases en `docs/avance-04.md` (leer antes de tocar `game3d/`). v0.4a hecha y exportada a `build/v0.4a.exe` (escena de inicio: `scenes/menu.tscn`).
-- Pendiente: prueba de juego de Leonardo con v0.4a.
+- Repositorio privado en GitHub: `L-S-DJ/juego-shooter` (rama `main`), con cremita222 como colaborador. Antes de editar: `git pull`; al cerrar: commit y `git push`. No se suben `build/`, `.godot/` ni `.claude/`.
+- Pendiente: OK de Leonardo al plan 0.4a2 (`docs/avance-04.md`).
 - Disponibilidad de Leonardo: **1 hora al día o más**.
 
 ## Reglas

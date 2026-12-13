@@ -8,6 +8,11 @@ descripcion: Historia de juego-shooter; la entrada más nueva arriba. Solo se a�
 
 Entrada nueva arriba. Estado actual: [[juego-shooter/ultimo-avance|último avance]].
 
+## 2026-12-13 13:00 · claude-code (Opus 5.5) · subida a GitHub
+- Pedido de Leonardo: subir el proyecto a GitHub e invitar a cremita222.
+- Repo **privado** `L-S-DJ/juego-shooter` (rama `main`), 102 archivos. Autor del commit con correo noreply. `.gitignore`: `build/` (exe de 104 MB, sobre el límite de 100 MB), `.godot/`, `.claude/`, `.ccgui/`. Revisado: sin llaves ni tokens.
+- Invitación enviada a cremita222 con permiso de escritura (pendiente de que la acepte).
+
 ## 2026-12-13 12:40 · claude-code (Opus 5.5) · plan 0.4a2
 - Leonardo probó v0.4a: le agrada. Pide mapa con ramificaciones, estructuras (chozas, autos), golpe crítico y compras dentro de las estructuras.
 - Plan 0.4a2 escrito en `docs/avance-04.md` (7 zonas en árbol con un atajo, navegación adelantada de 0.4b, 4 tipos de compra, crítico 8 % + 2 % por rareza, ×2). Sin código: espera OK.
