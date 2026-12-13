@@ -11,12 +11,15 @@ const Mats := preload("res://scripts/materials.gd")
 const Settings := preload("res://scripts/settings.gd")
 const Items := preload("res://scripts/items.gd")
 
-const HALF := 60.0
+## Escala del trazado: 1,75 por lado ≈ 3 veces el área de v0.4a2 (las estructuras no cambian de tamaño).
+const S := 1.75
+const HALF := 105.0                   # 60 × S
 const CELL := 1.5
-const N := 80                         # celdas por lado (80 × 1,5 = 120 m)
+const N := 140                        # celdas por lado (140 × 1,5 = 210 m)
 const FLOW_EVERY := 0.2
-const POND_POS := Vector3(40, 0, 2)
-const POND_R := 6.5
+const POND_POS := Vector3(40, 0, 2) * S
+const POND_R := 6.5 * S
+const FOREST_CHUNK := 35.0            # bloques del bosque (cada uno se recorta si no se ve)
 
 ## Zonas compradas con Brasas. La 0 es gratis.
 const ZONES := [
@@ -30,7 +33,7 @@ const ZONES := [
 	{"name": "Atajo del bosque", "price": 750},
 ]
 
-## Claros: [centro, radio, zona]
+## Claros: [centro, radio, zona] en unidades de diseño (se multiplican por S en `clearings`).
 const CLEARINGS := [
 	[Vector2(0, 0), 13.0, 0],
 	[Vector2(-27, 8), 6.0, 1],
@@ -40,7 +43,7 @@ const CLEARINGS := [
 	[Vector2(-2, 40), 14.0, 6],
 ]
 
-## Senderos: [zona, ancho, puntos]. El orden importa: una celda toma la zona del primer
+## Senderos: [zona, ancho, puntos] en unidades de diseño (×S en `paths`). El orden importa: una celda toma la zona del primer
 ## elemento que la contiene (claros primero, luego senderos en este orden).
 const PATHS := [
 	[1, 7.0, [Vector2(-12, 2), Vector2(-20, 7), Vector2(-27, 8), Vector2(-35, 2), Vector2(-40, -4)]],
@@ -84,11 +87,18 @@ var _tree_xf: Array[Transform3D] = []
 var _labels: Array[Label3D] = []      # carteles de precio: solo se ven cerca del jugador
 var _label_t := 0.0
 var _bush_xf: Array[Transform3D] = []
+var clearings: Array = []             # CLEARINGS ya escalados
+var paths: Array = []                 # PATHS ya escalados
+var _flow_cell := -2                  # celda del jugador en el último cálculo del flujo
+var _flow_dirty := true
+var _enemies: Array = []              # caché de enemigos vivos (una consulta por cuadro)
+var _enemies_frame := -1
 
 
 func build() -> void:
 	rng.seed = 20261213
 	_flicker.frequency = 2.5
+	_scale_layout()
 	_environment()
 	_moon()
 	_ground()
@@ -100,7 +110,7 @@ func build() -> void:
 	_road_surface()
 	_decorate()
 	_forest()
-	_burning_trees(12)
+	_burning_trees(20)
 	_scatter_rocks_and_logs()
 	_fog_volumes()
 	_clearing_lights()
@@ -132,7 +142,71 @@ func _physics_process(delta: float) -> void:
 	_flow_t -= delta
 	if _flow_t <= 0.0 and flow_target != null and is_instance_valid(flow_target):
 		_flow_t = FLOW_EVERY
-		compute_flow(flow_target.global_position)
+		# Solo se recalcula si el jugador cambió de celda o se abrió una zona.
+		var pc := cell_of(flow_target.global_position)
+		if _flow_dirty or pc != _flow_cell:
+			_flow_dirty = false
+			_flow_cell = pc
+			compute_flow(flow_target.global_position)
+
+
+func _scale_layout() -> void:
+	clearings.clear()
+	for cl in CLEARINGS:
+		clearings.append([(cl[0] as Vector2) * S, float(cl[1]) * S, cl[2]])
+	paths.clear()
+	for pa in PATHS:
+		var pts: Array = []
+		for q in pa[2]:
+			pts.append((q as Vector2) * S)
+		paths.append([pa[0], float(pa[1]) * S, pts])
+
+
+## Posición del diseño original (x, z) escalada al mapa actual.
+static func _p(x: float, z: float) -> Vector3:
+	return Vector3(x * S, 0.0, z * S)
+
+
+## Enemigos vivos; la lista se pide al árbol una vez por cuadro de física.
+func enemy_list() -> Array:
+	var f := Engine.get_physics_frames()
+	if f != _enemies_frame:
+		_enemies_frame = f
+		_enemies = get_tree().get_nodes_in_group("enemies")
+	return _enemies
+
+
+## Lugar seguro para una criatura atascada: la celda con ruta más cercana (hasta ~12 m)
+## o, si no hay, un punto de aparición abierto. Devuelve Vector3.INF si no hay nada.
+func rescue_point(pos: Vector3) -> Vector3:
+	var cx := int(floor((pos.x + HALF) / CELL))
+	var cz := int(floor((pos.z + HALF) / CELL))
+	for r in range(0, 9):
+		var best := -1
+		var bd := INF
+		for dz in range(-r, r + 1):
+			for dx in range(-r, r + 1):
+				if maxi(absi(dx), absi(dz)) != r:
+					continue
+				var x := cx + dx
+				var z := cz + dz
+				if x < 0 or z < 0 or x >= N or z >= N:
+					continue
+				var c := z * N + x
+				if flow[c] >= 0 and _edge_depth_inside(c) == 2:
+					var dd := cell_center(c).distance_squared_to(Vector3(pos.x, 0, pos.z))
+					if dd < bd:
+						bd = dd
+						best = c
+		if best >= 0:
+			return cell_center(best)
+	var open: Array[Vector3] = []
+	for i in spawn_points.size():
+		if zone_open[spawn_zones[i]]:
+			open.append(spawn_points[i])
+	if open.is_empty():
+		return Vector3.INF
+	return open[randi() % open.size()]
 
 
 # ------------------------------------------------------------------ rejilla
@@ -174,14 +248,14 @@ static func _dist_poly(p: Vector2, pts: Array) -> float:
 
 ## Zona del trazado en p (o -1 si es bosque). skip_path ignora un sendero (para ubicar puertas).
 func _region_zone(p: Vector2, skip_path: int = -1) -> int:
-	for cl in CLEARINGS:
+	for cl in clearings:
 		if p.distance_to(cl[0]) < float(cl[1]):
 			return cl[2]
-	for i in PATHS.size():
+	for i in paths.size():
 		if i == skip_path:
 			continue
-		if _dist_poly(p, PATHS[i][2]) < float(PATHS[i][1]) * 0.5:
-			return PATHS[i][0]
+		if _dist_poly(p, paths[i][2]) < float(paths[i][1]) * 0.5:
+			return paths[i][0]
 	return -1
 
 
@@ -381,6 +455,30 @@ func flow_dir(pos: Vector3) -> Vector3:
 	return v2.normalized()
 
 
+## Centro de la celda a `steps` pasos cuesta abajo en el campo de flujo (Vector3.INF si no hay ruta).
+func flow_step(pos: Vector3, steps: int) -> Vector3:
+	var c := cell_of(pos)
+	if c < 0 or flow[c] < 0:
+		return Vector3.INF
+	for i in steps:
+		var cx := c % N
+		var cz := c / N
+		var best := c
+		for dz in [-1, 0, 1]:
+			for dx in [-1, 0, 1]:
+				var x: int = cx + dx
+				var z: int = cz + dz
+				if (dx == 0 and dz == 0) or x < 0 or z < 0 or x >= N or z >= N:
+					continue
+				var nc: int = z * N + x
+				if flow[nc] >= 0 and flow[nc] < flow[best]:
+					best = nc
+		if best == c:
+			break
+		c = best
+	return cell_center(c)
+
+
 func _nearest_flow(c0: int) -> int:
 	var cx := c0 % N
 	var cz := c0 / N
@@ -433,7 +531,7 @@ func _forest() -> void:
 		if rng.randf() < prob:
 			_tree_xf.append(Transform3D(Basis(Vector3.UP, rng.randf() * TAU).scaled(Vector3.ONE * rng.randf_range(0.8, 1.35)), cc))
 	# Anillo exterior fuera de los límites
-	for i in 140:
+	for i in 240:
 		var side := rng.randi() % 4
 		var t := rng.randf_range(-HALF - 10.0, HALF + 10.0)
 		var o := rng.randf_range(HALF + 1.0, HALF + 10.0)
@@ -445,7 +543,7 @@ func _forest() -> void:
 	trunk.bottom_radius = 0.4
 	trunk.height = 8.0
 	trunk.radial_segments = 8
-	_multimesh(trunk, Mats.bark(), _tree_xf, Vector3(0, 4.0, 0), 1.0)
+	var cones: Array[Mesh] = []
 	for k in 3:
 		var f := 1.0 - float(k) / 3.0
 		var cone := CylinderMesh.new()
@@ -454,16 +552,37 @@ func _forest() -> void:
 		cone.height = 2.6
 		cone.radial_segments = 9
 		cone.rings = 2
-		_multimesh(cone, Mats.foliage(), _tree_xf, Vector3(0, 2.56 + k * 1.45, 0), 1.0)
+		cones.append(cone)
 	var bush := SphereMesh.new()
 	bush.radius = 1.0
 	bush.height = 1.4
 	bush.radial_segments = 8
 	bush.rings = 4
-	_multimesh(bush, Mats.foliage(), _bush_xf, Vector3.ZERO, 1.0)
+	# Un MultiMesh por bloque: la cámara solo dibuja (y sombrea) los bloques que ve.
+	var tree_chunks := _chunk(_tree_xf)
+	for key in tree_chunks:
+		var xfs: Array[Transform3D] = tree_chunks[key]
+		_multimesh(trunk, Mats.bark(), xfs, Vector3(0, 4.0, 0), 1.0)
+		for k in 3:
+			_multimesh(cones[k], Mats.foliage(), xfs, Vector3(0, 2.56 + k * 1.45, 0), 1.0)
+	var bush_chunks := _chunk(_bush_xf)
+	for key in bush_chunks:
+		var bxfs: Array[Transform3D] = bush_chunks[key]
+		_multimesh(bush, Mats.foliage(), bxfs, Vector3.ZERO, 1.0, false)
 
 
-func _multimesh(mesh: Mesh, mat: Material, xfs: Array[Transform3D], offset: Vector3, _s: float) -> void:
+func _chunk(xfs: Array[Transform3D]) -> Dictionary:
+	var out := {}
+	for xf in xfs:
+		var key := Vector2i(int(floor(xf.origin.x / FOREST_CHUNK)), int(floor(xf.origin.z / FOREST_CHUNK)))
+		if not out.has(key):
+			var arr: Array[Transform3D] = []
+			out[key] = arr
+		(out[key] as Array[Transform3D]).append(xf)
+	return out
+
+
+func _multimesh(mesh: Mesh, mat: Material, xfs: Array[Transform3D], offset: Vector3, _s: float, shadows: bool = true) -> void:
 	var mm := MultiMesh.new()
 	mm.transform_format = MultiMesh.TRANSFORM_3D
 	mm.mesh = mesh
@@ -474,6 +593,8 @@ func _multimesh(mesh: Mesh, mat: Material, xfs: Array[Transform3D], offset: Vect
 	var mmi := MultiMeshInstance3D.new()
 	mmi.multimesh = mm
 	mmi.material_override = mat
+	if not shadows:
+		mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(mmi)
 
 
@@ -511,7 +632,7 @@ func _burning_trees(count: int) -> void:
 		light.omni_range = 16.0
 		light.omni_attenuation = 1.4
 		light.light_volumetric_fog_energy = 3.0
-		light.shadow_enabled = placed.size() < 5 and Settings.high_quality()
+		light.shadow_enabled = placed.size() < 4 and Settings.high_quality()
 		tree.add_child(light)
 		light.position = Vector3(0, 3.5 * s, 0)
 		fire_lights.append(light)
@@ -526,20 +647,20 @@ func _scatter_rocks_and_logs() -> void:
 	for c in N * N:
 		if walk[c] == 1 and blocked[c] == 0 and _edge_depth_inside(c) == 1:
 			edge.append(c)
-	for i in 28:
+	for i in 60:
 		var c: int = edge[rng.randi() % edge.size()]
 		var p := cell_center(c)
 		if _free_at(p, 0.0):
 			_rock_at(p, rng.randf_range(0.5, 1.2))
 	# Troncos caídos en el Sendero de troncos (serán saltables en 0.4b)
-	for i in 6:
+	for i in 10:
 		var t := rng.randf_range(0.15, 0.85)
-		var pts: Array = PATHS[0][2]
+		var pts: Array = paths[0][2]
 		var seg := int(t * (pts.size() - 1))
 		var a: Vector2 = pts[seg]
 		var b: Vector2 = pts[seg + 1]
 		var m := a.lerp(b, rng.randf())
-		var side := (b - a).normalized().orthogonal() * (2.4 if rng.randf() < 0.5 else -2.4)
+		var side := (b - a).normalized().orthogonal() * (2.4 * S if rng.randf() < 0.5 else -2.4 * S)
 		var p2 := Vector3(m.x + side.x, 0, m.y + side.y)
 		var dd := (b - a).normalized()
 		if _free_at(p2, 0.0):
@@ -562,7 +683,7 @@ func _edge_depth_inside(c: int) -> int:
 
 # ------------------------------------------------------------------ puertas
 func _gate_place(path_i: int, from_end: bool) -> Array:
-	var pts: Array = (PATHS[path_i][2] as Array).duplicate()
+	var pts: Array = (paths[path_i][2] as Array).duplicate()
 	if from_end:
 		pts.reverse()
 	var d := Vector2.RIGHT
@@ -586,7 +707,7 @@ func _gates_build() -> void:
 		var p2: Vector2 = res[0]
 		var d2: Vector2 = res[1]
 		var k: int = g[2]
-		var width: float = float(PATHS[g[0]][1]) + 1.6
+		var width: float = float(paths[g[0]][1]) + 1.6
 		var pos := Vector3(p2.x, 0, p2.y)
 		gate_points.append(pos)
 		_door(pos, Vector3(d2.x, 0, d2.y), width, k)
@@ -668,6 +789,7 @@ func open_zone(k: int) -> void:
 			keep.append(b)
 	buyables = keep
 	_flow_t = 0.0
+	_flow_dirty = true
 
 
 # ------------------------------------------------------------------ puntos
@@ -683,11 +805,12 @@ func _reachable_from_start() -> void:
 
 func _spawns() -> void:
 	# De 1 a 4 puntos de aparición por zona, en el borde del bosque y lejos de las puertas.
-	var want := [4, 2, 3, 3, 4, 2, 3, 1]
+	var want := [6, 3, 5, 5, 6, 3, 5, 2]
 	for k in ZONES.size():
 		var cands: Array[int] = []
 		for c in N * N:
-			if walk[c] == 1 and blocked[c] == 0 and flow[c] >= 0 and cell_zone[c] == k and _edge_depth_inside(c) == 1:
+			# Segunda fila desde el borde: la criatura nunca nace pegada al muro del bosque.
+			if walk[c] == 1 and blocked[c] == 0 and flow[c] >= 0 and cell_zone[c] == k and _second_row(c):
 				cands.append(c)
 		cands.shuffle()
 		var got: Array[Vector3] = []
@@ -702,7 +825,7 @@ func _spawns() -> void:
 			for g in gate_points:
 				if p.distance_to(g) < 7.0:
 					ok = false
-			if k == 0 and p.length() < 8.0:
+			if k == 0 and p.length() < 8.0 * S:
 				ok = false
 			if ok:
 				got.append(p)
@@ -712,9 +835,24 @@ func _spawns() -> void:
 			_spawn_mark(p)
 
 
+## Celda libre que no toca el bosque pero tiene al lado una que sí (a 1,5 m del borde).
+func _second_row(c: int) -> bool:
+	if _edge_depth_inside(c) != 2:
+		return false
+	var cx := c % N
+	var cz := c / N
+	for dz in [-1, 0, 1]:
+		for dx in [-1, 0, 1]:
+			var x: int = cx + dx
+			var z: int = cz + dz
+			if x >= 0 and z >= 0 and x < N and z < N and _edge_depth_inside(z * N + x) == 1:
+				return true
+	return false
+
+
 func _points() -> void:
 	var tries := 0
-	while loot_points.size() < 40 and tries < 2000:
+	while loot_points.size() < 80 and tries < 4000:
 		tries += 1
 		var c := rng.randi() % (N * N)
 		if walk[c] == 0 or blocked[c] == 1 or flow[c] < 0:
@@ -731,23 +869,23 @@ func _points() -> void:
 
 ## Luz de luna suave en cada claro para que las estructuras se lean desde la cámara.
 func _clearing_lights() -> void:
-	for cl in CLEARINGS:
+	for cl in clearings:
 		var c: Vector2 = cl[0]
 		var l := OmniLight3D.new()
 		l.light_color = Color(0.55, 0.65, 0.85)
-		l.light_energy = 1.1
+		l.light_energy = 1.7
 		l.omni_range = float(cl[1]) + 8.0
-		l.omni_attenuation = 0.8
+		l.omni_attenuation = 0.5
 		l.light_volumetric_fog_energy = 0.3
 		add_child(l)
-		l.position = Vector3(c.x, 9.0, c.y)
+		l.position = Vector3(c.x, 11.0, c.y)
 
 
 # ------------------------------------------------------------------ carretera
 func _road_surface() -> void:
 	var asphalt := Mats.flat("asphalt", Color(0.07, 0.07, 0.075), 0.75, 0.05)
 	var paint := Mats.flat("road_paint", Color(0.55, 0.5, 0.3), 0.8, 0.0)
-	var pts: Array = PATHS[2][2]
+	var pts: Array = paths[2][2]
 	for i in pts.size() - 1:
 		var a: Vector2 = pts[i]
 		var b: Vector2 = pts[i + 1]
@@ -756,7 +894,7 @@ func _road_surface() -> void:
 		var ang := atan2(b.x - a.x, b.y - a.y)
 		var strip := MeshInstance3D.new()
 		var bm := BoxMesh.new()
-		bm.size = Vector3(8.0, 0.04, length + 1.5)
+		bm.size = Vector3(8.0 * S, 0.04, length + 1.5)
 		strip.mesh = bm
 		strip.material_override = asphalt
 		add_child(strip)
@@ -793,7 +931,7 @@ func _environment() -> void:
 	env.sky = sky
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
 	env.ambient_light_color = Color(0.09, 0.12, 0.14)
-	env.ambient_light_energy = 0.7
+	env.ambient_light_energy = 0.85
 	env.reflected_light_source = Environment.REFLECTION_SOURCE_SKY
 
 	env.tonemap_mode = Environment.TONE_MAPPER_ACES
@@ -801,7 +939,7 @@ func _environment() -> void:
 
 	# Reflejos en tiempo real
 	env.ssr_enabled = true
-	env.ssr_max_steps = 64
+	env.ssr_max_steps = 32
 	env.ssr_fade_in = 0.15
 	env.ssr_fade_out = 2.0
 	env.ssr_depth_tolerance = 0.3
@@ -809,7 +947,7 @@ func _environment() -> void:
 	env.ssao_enabled = true
 	env.ssao_radius = 1.2
 	env.ssao_intensity = 2.0
-	env.ssil_enabled = true
+	env.ssil_enabled = false   # caro y casi invisible con cámara cenital y luz de noche
 
 	env.glow_enabled = true
 	env.glow_intensity = 0.9
@@ -831,7 +969,7 @@ func _environment() -> void:
 	env.volumetric_fog_emission = Color(0.012, 0.016, 0.018)
 	env.volumetric_fog_emission_energy = 1.0
 	env.volumetric_fog_anisotropy = 0.45
-	env.volumetric_fog_length = 80.0
+	env.volumetric_fog_length = 50.0
 	env.volumetric_fog_detail_spread = 2.0
 	env.volumetric_fog_ambient_inject = 0.3
 	env.volumetric_fog_temporal_reprojection_enabled = true
@@ -851,7 +989,7 @@ func _moon() -> void:
 	moon.light_energy = 0.5
 	moon.light_volumetric_fog_energy = 2.5
 	moon.shadow_enabled = true
-	moon.directional_shadow_max_distance = 70.0
+	moon.directional_shadow_max_distance = 45.0
 	moon.shadow_normal_bias = 1.5
 	add_child(moon)
 	moon.rotation_degrees = Vector3(-52, 35, 0)
@@ -1079,11 +1217,11 @@ func _fog_volumes() -> void:
 	for gx in range(-2, 3):
 		for gz in range(-2, 3):
 			var fv := FogVolume.new()
-			fv.size = Vector3(32, 3.5, 32)
+			fv.size = Vector3(32 * S, 3.5, 32 * S)
 			fv.shape = RenderingServer.FOG_VOLUME_SHAPE_BOX
 			fv.material = fm
 			add_child(fv)
-			var o := Vector3(gx * 26.0 + rng.randf_range(-4, 4), 0.9, gz * 26.0 + rng.randf_range(-4, 4))
+			var o := Vector3(gx * 26.0 * S + rng.randf_range(-4, 4), 0.9, gz * 26.0 * S + rng.randf_range(-4, 4))
 			fv.position = o
 			fog_volumes.append(fv)
 			fog_origins.append(o)
@@ -1124,56 +1262,58 @@ func _spawn_mark(p: Vector3) -> void:
 # ------------------------------------------------------------------ estructuras
 func _decorate() -> void:
 	# --- Claro inicial
-	var hut_a := _hut(Vector3(-8, 0, -8))
+	var hut_a := _hut(_p(-8, -8))
 	_weapon_board(hut_a.to_global(Vector3(1.35, 0, 2.08)), hut_a.rotation.y, "shotgun", 500, false)
-	var hut_b := _hut(Vector3(8, 0, 8))
+	var hut_b := _hut(_p(8, 8))
 	_ammo_crate(hut_b.to_global(Vector3(-1.4, 0, 2.9)), hut_b.rotation.y)
-	_campfire(Vector3(4, 0, -5))
-	_search_crate(Vector3(-7, 0, 8))
+	_campfire(_p(4, -5))
+	_search_crate(_p(-7, 8))
+	_shed(_p(-10, 2), Vector3.ZERO)
+	_cart(_p(9, -7), 2.0)
 
 	# --- Sendero de troncos
-	_cart(Vector3(-28, 0, 10.5), 0.7)
-	_search_crate(Vector3(-25, 0, 11))
+	_cart(_p(-28, 10.5), 0.7)
+	_search_crate(_p(-25, 11))
 
 	# --- Campamento de leñadores
-	var hut_c := _hut(Vector3(-52, 0, -8), Vector3(-44, 0, -12))
+	var hut_c := _hut(_p(-52, -8), _p(-44, -12))
 	_weapon_board(hut_c.to_global(Vector3(1.35, 0, 2.08)), hut_c.rotation.y, "smg", 1000, false)
-	var hut_d := _hut(Vector3(-50, 0, -20), Vector3(-44, 0, -12))
+	var hut_d := _hut(_p(-50, -20), _p(-44, -12))
 	_heal_station(hut_d.to_global(Vector3(-1.5, 0, 2.8)), hut_d.rotation.y)
-	_hut(Vector3(-35.5, 0, -17), Vector3(-44, 0, -12))
-	_sawmill(Vector3(-47, 0, -4), 1.2)
-	_watchtower(Vector3(-40, 0, -11))
-	_search_crate(Vector3(-48, 0, -14))
-	_search_crate(Vector3(-43, 0, -21))
+	_hut(_p(-35.5, -17), _p(-44, -12))
+	_sawmill(_p(-47, -4), 1.2)
+	_watchtower(_p(-40, -11))
+	_search_crate(_p(-48, -14))
+	_search_crate(_p(-43, -21))
 
 	# --- Orilla del estanque
-	_dock(Vector3(34.5, 0, 2), PI * 0.5)
-	_weapon_board(Vector3(30.4, 0, 2), -PI * 0.5, "rifle", 1200, true)
-	var sunk := _car(Vector3(44, 0, -10), atan2(0.62, -0.78), Color(0.22, 0.28, 0.32), false, Vector3(0.06, 0, -0.1), -0.25)
+	_dock(_p(34.5, 2), PI * 0.5)
+	_weapon_board(_p(30.4, 2), -PI * 0.5, "rifle", 1200, true)
+	var sunk := _car(_p(44, -10), atan2(0.62, -0.78), Color(0.22, 0.28, 0.32), false, Vector3(0.06, 0, -0.1), -0.25)
 	_trunk_buy(sunk)
-	_boat(Vector3(27.5, 0, -8), 0.4)
-	_search_crate(Vector3(28, 0, 8))
+	_boat(_p(27.5, -8), 0.4)
+	_search_crate(_p(28, 8))
 
 	# --- Carretera vieja
-	var car1 := _car(Vector3(-20, 0, -41.5), 1.35, Color(0.35, 0.08, 0.06))
+	var car1 := _car(_p(-20, -41.5), 1.35, Color(0.35, 0.08, 0.06))
 	_trunk_buy(car1)
-	_car(Vector3(12, 0, -38.5), 1.95, Color(0.1, 0.1, 0.1), false, Vector3(0, 0, 0.05), 0.0, true)
-	var pickup := _car(Vector3(24, 0, -44.5), -1.5, Color(0.18, 0.24, 0.14), true)
+	_car(_p(12, -38.5), 1.95, Color(0.1, 0.1, 0.1), false, Vector3(0, 0, 0.05), 0.0, true)
+	var pickup := _car(_p(24, -44.5), -1.5, Color(0.18, 0.24, 0.14), true)
 	_trunk_buy(pickup)
-	_car(Vector3(35, 0, -44), 2.6, Color(0.45, 0.4, 0.3), false, Vector3(0.0, 0, 0.12))
-	_gas_station(Vector3(-12, 0, -51.5))
-	_ammo_crate(Vector3(-7.5, 0, -47.5), 0.0)
-	_search_crate(Vector3(5, 0, -46))
+	_car(_p(35, -44), 2.6, Color(0.45, 0.4, 0.3), false, Vector3(0.0, 0, 0.12))
+	_gas_station(_p(-12, -51.5))
+	_ammo_crate(_p(-7.5, -47.5), 0.0)
+	_search_crate(_p(5, -46))
 
 	# --- Cabaña del leñador
-	_cabin(Vector3(52.5, 0, -19.5), PI + 0.35)
-	_shed(Vector3(44.5, 0, -21), Vector3(50, 0, -24))
-	_search_crate(Vector3(49, 0, -29.5))
+	_cabin(_p(52.5, -19.5), PI + 0.35)
+	_shed(_p(44.5, -21), _p(50, -24))
+	_search_crate(_p(49, -29.5))
 
 	# --- Cementerio de raíces
-	_chapel(Vector3(-2, 0, 48.5), PI)
-	_graves(Vector3(-2, 0, 40))
-	_search_crate(Vector3(7, 0, 43))
+	_chapel(_p(-2, 48.5), PI)
+	_graves(_p(-2, 40))
+	_search_crate(_p(7, 43))
 
 
 ## Raíz de una estructura. Si `face_to` no es nulo, el frente (+Z local) mira hacia ese punto.
@@ -1393,6 +1533,8 @@ func _watchtower(pos: Vector3) -> void:
 		for z in [-1.1, 1.1]:
 			_cy(r, 0.12, 0.15, 5.0, Mats.bark(), Vector3(x, 2.5, z))
 			_solid(r, Vector3(0.35, 5.0, 0.35), Vector3(x, 2.5, z))
+			var leg := r.to_global(Vector3(x, 0, z))
+			_block(Vector3(leg.x, 0, leg.z), 0.25)
 	_bx(r, Vector3(3.0, 0.2, 3.0), w, Vector3(0, 5.0, 0))
 	for i in 4:
 		var a := float(i) * PI * 0.5
@@ -1406,7 +1548,6 @@ func _watchtower(pos: Vector3) -> void:
 	roof.position = Vector3(0, 6.7, 0)
 	_bx(r, Vector3(0.6, 5.0, 0.08), w, Vector3(0, 2.5, 1.35), Vector3(0.15, 0, 0))
 	_lamp(r, Vector3(0, 5.6, 0), 2.0, 11.0)
-	_block(pos, 1.6)
 
 
 func _sawmill(pos: Vector3, rot_y: float) -> void:
@@ -1544,6 +1685,7 @@ func _cabin(pos: Vector3, rot_y: float) -> void:
 	for wdef in walls:
 		_bx(r, wdef[1], wood, wdef[0])
 		_solid(r, wdef[1], wdef[0])
+		_block_wall(r, wdef[0], wdef[1])
 	var roof := MeshInstance3D.new()
 	var pm := PrismMesh.new()
 	pm.size = Vector3(9.0, 2.2, 7.0)
@@ -1553,7 +1695,6 @@ func _cabin(pos: Vector3, rot_y: float) -> void:
 	roof.position = Vector3(0, 3.9, 0)
 	_lamp(r, Vector3(0, 2.2, 0), 2.0, 7.0)
 	_lamp(r, Vector3(1.6, 2.3, 3.4), 1.2, 5.0)
-	_block_box(pos, Vector2(4.2, 3.2), rot_y)
 
 
 func _chapel(pos: Vector3, rot_y: float) -> void:
@@ -1569,6 +1710,7 @@ func _chapel(pos: Vector3, rot_y: float) -> void:
 	for p in parts:
 		_bx(r, p[0], stone, p[1])
 		_solid(r, p[0], p[1])
+		_block_wall(r, p[1], p[0])
 	_bx(r, Vector3(3.6, 0.7, 0.6), stone, Vector3(-0.9, 4.3, 4.0), Vector3(0, 0, 0.12))
 	for i in 3:
 		_cy(r, 0.14, 0.16, 7.6, Mats.bark(), Vector3(0, 4.1, -2.5 + i * 2.2), Vector3(0, 0, PI * 0.5), 8)
@@ -1589,16 +1731,22 @@ func _chapel(pos: Vector3, rot_y: float) -> void:
 	l.light_volumetric_fog_energy = 2.0
 	r.add_child(l)
 	l.position = Vector3(0, 3.0, 0)
-	_block_box(pos, Vector2(3.75, 4.3), rot_y)
+
+
+## Bloquea en la rejilla solo un muro (posición y tamaño locales a `root`). Las estructuras
+## huecas quedan transitables por dentro: una criatura que entra puede salir por la puerta.
+func _block_wall(root: Node3D, local_pos: Vector3, size: Vector3) -> void:
+	var g := root.to_global(Vector3(local_pos.x, 0, local_pos.z))
+	_block_box(Vector3(g.x, 0, g.z), Vector2(size.x * 0.5, size.z * 0.5), root.rotation.y)
 
 
 func _graves(c: Vector3) -> void:
 	var stone := Mats.rock()
 	var placed := 0
 	var tries := 0
-	while placed < 16 and tries < 200:
+	while placed < 28 and tries < 400:
 		tries += 1
-		var p := c + Vector3(rng.randf_range(-12, 12), 0, rng.randf_range(-11, 6))
+		var p := c + Vector3(rng.randf_range(-12, 12) * S, 0, rng.randf_range(-11, 6) * S)
 		if absf(p.x - c.x) < 2.5 or not _free_at(p, 1.0):
 			continue   # deja libre el pasillo central
 		_block(p, 0.6)

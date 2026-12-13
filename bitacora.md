@@ -8,6 +8,14 @@ descripcion: Historia de juego-shooter; la entrada más nueva arriba. Solo se a�
 
 Entrada nueva arriba. Estado actual: [[juego-shooter/ultimo-avance|último avance]].
 
+## 2026-12-13 13:20 · claude-code (Opus 5.5) · v0.4a3 atascos, mapa ×3, Brasas −12 %, optimización
+- Pedido de Leonardo tras probar v0.4a2: enemigos que se quedan entre muros y no se pueden matar; mapa inicial al triple; −12 % de dinero; optimizar.
+- Interpretación: «mapa inicial» = el mapa 1 completo, triple de **área** (escala 1,75 por lado); las estructuras no cambian de tamaño.
+- Causas del atasco: desvío de aparición que metía criaturas en el muro del bosque; cabaña y capilla huecas marcadas como macizas en la rejilla. Arreglo: aparición en suelo libre, bloqueo solo de muros y vigilante que recoloca a la criatura sin ruta o trabada.
+- Brasas ×0,88 en `add_money()`. Optimización: flujo solo al cambiar de celda, caché de enemigos, bosque en bloques, ajustes de SSIL/SSR/sombras/niebla. Corte de copas hacia la cámara.
+- Verificación: 0 errores headless; prueba de humo 28/28; 74-131 FPS con ventana (antes 63-69). Export: `build/v0.4a3.exe` (109 279 568 bytes).
+- Costo: una sesión de Claude Code, sin gastos externos.
+
 ## 2026-12-13 13:01 · claude-code (Opus 5.5) · v0.4a2 mapa ramificado
 - Leonardo dio el OK al plan 0.4a2 con los valores recomendados.
 - `world.gd` rehecho: rejilla de 1,5 m, 6 claros + 7 senderos curvos, 8 zonas (se añadió «Atajo del bosque» 750), 8 puertas, bosque cerrado con MultiMesh (972 árboles), estructuras por código y 33 compras. Navegación por campo de flujo (BFS cada 0,2 s) en vez de NavigationAgent3D.

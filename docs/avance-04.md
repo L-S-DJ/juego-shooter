@@ -24,6 +24,7 @@ Plan completo: [[juego-shooter/docs/brief-04|brief-04]]. Código en `game3d/`.
 |---|---|---|---|
 | 0.4a · curva de velocidad, Brasas, zonas, armas de pared + menú | **hecho** | claude-code | 2026-12-13 |
 | 0.4a2 · mapa ramificado, estructuras, compras en estructuras, golpe crítico (+ navegación adelantada de 0.4b) | **hecho** | claude-code | 2026-12-13 |
+| 0.4a3 · arreglo de atascos, mapa ×3, Brasas −12 %, optimización | **hecho** | claude-code | 2026-12-13 |
 | 0.4b · salto, salto ágil (la navegación pasa a 0.4a2) | pendiente | — | — |
 | 0.4c · Relicario, armas nuevas, Forja | pendiente | — | — |
 | 0.4d · Brebajes, Reliquias | pendiente | — | — |
@@ -61,6 +62,20 @@ Pedido: mapa con ramificaciones (menos cuadrado), estructuras decorativas (choza
 
 ### Arte
 Estructuras hechas por código con piezas simples (mismo estilo que v0.4a). Modelos gratuitos CC0 (Kenney, Poly Haven) solo con aprobación de Leonardo.
+
+## 0.4a3 · detalle (pedido de Leonardo tras probar v0.4a2, 2026-12-13)
+- [x] **Enemigos atascados entre muros** (no se podían matar). Causas: aparecían con un desvío de hasta 1,5 m que a veces los metía en el muro del bosque; la cabaña y la capilla son huecas pero la rejilla las marcaba enteras como bloqueadas (una criatura empujada adentro quedaba sin ruta). Arreglo: aparecen en la 2.ª fila desde el borde y el desvío solo se aplica sobre suelo libre; cabaña, capilla y torre bloquean solo sus muros/patas (`_block_wall`); vigilante en `enemy._watch_stuck`: sin ruta 1,5 s → `world.rescue_point()` (celda libre más cercana o punto de aparición); sin moverse 1,5 m en 4 s → `world.flow_step(pos, 2)`.
+- [x] **Mapa ×3 de área:** todo el trazado se multiplica por `S = 1,75` (`HALF` 105, `N` 140). Los datos siguen en unidades de diseño (`CLEARINGS`, `PATHS`, posiciones con `_p(x, z)`) y se escalan en `_scale_layout()` → `clearings`, `paths`. Las estructuras conservan su tamaño. Área transitable: ~3 200 → 12 190 m². Más elementos: 20 árboles en llamas, 60 rocas, 10 troncos, 28 tumbas, 80 puntos de botín, 35 puntos de aparición; un cobertizo y una carretilla más en el Claro.
+- [x] **Brasas −12 %:** `main.MONEY_RATE = 0.88` en `add_money()` (devuelve lo sumado). Impacto 9, baja 53, crítico +18, ronda 44×n, cajas 18-53. Los precios no cambian.
+- [x] **Optimización:** campo de flujo solo si el jugador cambia de celda o se abre una zona; lista de enemigos en caché por cuadro (`world.enemy_list()`); bosque en bloques de 35 m (recorte por cámara), arbustos sin sombra; SSIL apagado, SSR 32 pasos, sombras de luna a 45 m, niebla volumétrica a 50 m, 4 luces de fuego con sombra (antes 5).
+- [x] Corte hacia la cámara en `foliage`/`bark`: las copas entre el jugador y el borde inferior de la pantalla se aclaran (los troncos bajos quedan). Más luz en claros (1,7) y ambiente (0,85).
+- [x] Verificado y exportado a `build/v0.4a3.exe`.
+
+## Verificación de 0.4a3 (2026-12-13)
+- Headless (menú y partida, 600 cuadros): 0 errores.
+- Prueba de humo `--fixed-fps 60` (28 comprobaciones, **0 fallos**): las de 0.4a2 con coordenadas escaladas + área ≥ 8 500 m², baja paga 53, criatura metida en el bosque que se recoloca sola, ninguna criatura dentro del bosque durante 50 s de ronda.
+- Con ventana (RTX 2050, 1600×900, sin V-Sync): 74-131 FPS según el sitio (v0.4a2: 63-69) con el triple de mapa.
+- `build/v0.4a3.exe` (109 279 568 bytes).
 
 ## 0.4a2 · detalle (hecho 2026-12-13)
 - [x] Mapa ramificado: 6 claros irregulares + 7 senderos curvos; el resto es bosque cerrado (972 árboles y 503 arbustos con MultiMesh). 8 zonas: las 7 del plan + **Atajo del bosque** (750, Campamento ↔ Carretera; tiene puerta en sus dos extremos)
@@ -103,7 +118,7 @@ Estructuras hechas por código con piezas simples (mismo estilo que v0.4a). Mode
 ## Notas técnicas para el siguiente
 - **Escenas:** `scenes/menu.tscn` (`scripts/menu.gd`) es la escena de inicio; «Jugar» → elegir mapa → `scenes/main.tscn`. `main.go_to_menu()` vuelve.
 - **Opciones:** `scripts/settings.gd` (estático, `user://ajustes.cfg`): `volumen`, `calidad` (`alta`/`baja`), `pantalla_completa`. `world.gd` lee la calidad al construir el entorno.
-- **Mapa (0.4a2, `world.gd`):** rejilla de `CELL` 1,5 m, `N` 80 sobre [-60, 60]. `CLEARINGS` y `PATHS` definen lo caminable (`walk`); `cell_zone` da la zona de cada celda (el primer elemento que la contiene gana, por eso importa el orden de `PATHS`). `blocked` marca celdas ocupadas por estructuras (`_block`, `_block_box`). `zone_of(pos)` devuelve -1 en el bosque. `passable(c)` = caminable, no bloqueada y zona abierta.
+- **Mapa (0.4a2/0.4a3, `world.gd`):** rejilla de `CELL` 1,5 m, `N` 140 sobre [-105, 105] (escala `S` 1,75; coordenadas de diseño ×S con `_p()`). `CLEARINGS` y `PATHS` definen lo caminable (`walk`); `cell_zone` da la zona de cada celda (el primer elemento que la contiene gana, por eso importa el orden de `PATHS`). `blocked` marca celdas ocupadas por estructuras (`_block`, `_block_box`). `zone_of(pos)` devuelve -1 en el bosque. `passable(c)` = caminable, no bloqueada y zona abierta.
 - **Zonas:** `ZONES` (0 Claro, 1 Sendero, 2 Campamento, 3 Orilla, 4 Carretera, 5 Cabaña, 6 Cementerio, 7 Atajo), `zone_open[]`, `open_zone(k)`. `GATES` = [sendero, en qué extremo, zona que abre].
 - **Navegación:** campo de flujo. `world.flow_target` = jugador; cada 0,2 s `compute_flow()` hace un BFS desde su celda. El enemigo llama a `world.flow_dir(pos)` (vecino de 8 con menor distancia, sin cortar esquinas) cuando está a más de 2,5 m. Se eligió en vez de NavigationAgent3D porque las zonas se abren durante la partida y hay hasta 24 enemigos. Si hay un muro entre enemigo y jugador, no golpea (`_clear_to_target`).
 - **Compras:** `world.buyables` con `type`: `door`, `wall`, `ammo`, `heal`, `trunk`, `search`. El jugador calcula `nearest_buy`; E llama a `main.try_buy(b)` (`search` inicia `player.start_search`, que termina en `main.finish_search`). «Una vez por ronda» = `b["used"] == wave`. Las etiquetas se ven a menos de 16 m (`world._labels`).

@@ -22,6 +22,11 @@ void occlusion_fade(vec3 cam, vec2 frag) {
 	float t = clamp(dot(wpos_fade - cam, seg) / dot(seg, seg), 0.0, 1.0);
 	float d = length(wpos_fade - (cam + seg * t));
 	float fade = (1.0 - smoothstep(2.5, 5.0, d)) * step(t, 0.97) * smoothstep(1.2, 2.2, wpos_fade.y);
+	// Corte hacia la cámara (la cámara está al +Z del jugador): las copas entre el jugador y el
+	// borde inferior de la pantalla se aclaran para que no tapen la acción; los troncos bajos quedan.
+	vec2 rel = wpos_fade.xz - player_pos.xz;
+	float cut = smoothstep(2.0, 6.0, rel.y) * (1.0 - smoothstep(12.0, 17.0, abs(rel.x))) * smoothstep(2.0, 3.5, wpos_fade.y);
+	fade = max(fade, cut * 0.8);
 	int ix = int(mod(frag.x, 4.0));
 	int iy = int(mod(frag.y, 4.0));
 	if (fade * 0.9 > (BAYER[ix + iy * 4] + 0.5) / 16.0) {

@@ -31,6 +31,10 @@ var _cd := 0.0
 var _t := 0.0
 var _growl_t := 0.0
 var _stuck_t := 0.0
+var _lost_t := 0.0                      # tiempo sin ruta (celda sin flujo: dentro de un objeto o del bosque)
+var _prog_t := 0.0                      # tiempo sin moverse de `_anchor`
+var _anchor := Vector3.INF
+var unstuck_count := 0                  # veces que se recolocó (para pruebas)
 var _side := 1.0
 var _mat: StandardMaterial3D
 var _model: Node3D
@@ -171,10 +175,14 @@ func _physics_process(delta: float) -> void:
 		if fd != Vector3.ZERO:
 			dir = fd
 
+	if nav != null and dist > 3.0 and _t > 2.0:
+		_watch_stuck(delta)
+
 	# Separación entre criaturas
 	var sep := Vector3.ZERO
-	for e in get_tree().get_nodes_in_group("enemies"):
-		if e == self:
+	var others: Array = nav.enemy_list() if nav != null else get_tree().get_nodes_in_group("enemies")
+	for e in others:
+		if e == self or not is_instance_valid(e):
 			continue
 		var off: Vector3 = global_position - (e as Node3D).global_position
 		off.y = 0
@@ -217,6 +225,35 @@ func _physics_process(delta: float) -> void:
 	_model.position.y = absf(walk) * 0.06
 	_arm_l.rotation.x = -1.1 + walk * 0.35
 	_arm_r.rotation.x = -1.1 - walk * 0.35
+
+
+## Vigila si la criatura quedó atrapada y la recoloca:
+## - sin ruta 1,5 s (dentro de un objeto o del bosque) → sitio libre más cercano o punto de aparición;
+## - con ruta pero sin moverse 1,5 m en 4 s (trabada contra algo) → dos celdas más adelante en la ruta.
+func _watch_stuck(delta: float) -> void:
+	var c: int = nav.cell_of(global_position)
+	var f: int = nav.flow[c] if c >= 0 else -1
+	_lost_t = _lost_t + delta if f < 0 else 0.0
+	var here := Vector3(global_position.x, 0, global_position.z)
+	if here.distance_to(_anchor) > 1.5:
+		_anchor = here
+		_prog_t = 0.0
+	else:
+		_prog_t += delta
+	var p := Vector3.INF
+	if _lost_t > 1.5:
+		p = nav.rescue_point(global_position)
+	elif _prog_t > 4.0:
+		p = nav.flow_step(global_position, 2)
+	else:
+		return
+	_lost_t = 0.0
+	_prog_t = 0.0
+	if p != Vector3.INF:
+		global_position = p + Vector3(0, 0.2, 0)
+		velocity = Vector3.ZERO
+		_anchor = Vector3(p.x, 0, p.z)
+		unstuck_count += 1
 
 
 ## Sin empalizada ni puerta entre la criatura y el jugador (no golpea a través de muros).

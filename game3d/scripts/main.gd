@@ -14,6 +14,8 @@ const MENU_SCENE := "res://scenes/menu.tscn"
 const CAM_OFFSET := Vector3(0, 19, 12)
 const MAX_ALIVE := 24
 const START_MONEY := 500
+## Todas las ganancias de Brasas se multiplican por esto (−12 % pedido por Leonardo, v0.4a3).
+const MONEY_RATE := 0.88
 ## Multiplicador de velocidad de los enemigos por ronda (índice = ronda - 1); desde la 6, 100 %.
 const SPEED_CURVE := [0.55, 0.65, 0.75, 0.85, 0.93, 1.0]
 const REST_TIME := 10.0
@@ -158,10 +160,13 @@ func go_to_menu() -> void:
 
 
 # ------------------------------------------------------------------ Brasas
-func add_money(n: int) -> void:
-	money += n
-	score += n
-	hud.money_pop(n)
+## Suma Brasas ganadas (aplica MONEY_RATE) y devuelve lo que se sumó de verdad.
+func add_money(n: int) -> int:
+	var got := maxi(int(round(n * MONEY_RATE)), 1)
+	money += got
+	score += got
+	hud.money_pop(got)
+	return got
 
 
 func try_buy(b: Dictionary) -> void:
@@ -241,8 +246,7 @@ func finish_search(b: Dictionary) -> void:
 	b["used"] = wave
 	Sfx.play("pickup", null, -3.0, 0.0)
 	if randf() < 0.6:
-		var n := randi_range(2, 6) * 10
-		add_money(n)
+		var n := add_money(randi_range(2, 6) * 10)
 		hud.toast("Encontró %d Brasas" % n)
 	else:
 		_drop(_random_ammo(), b["pos"] + Vector3(0.8, 0, 0.8))
@@ -324,8 +328,8 @@ func _start_wave() -> void:
 
 func _wave_cleared() -> void:
 	intermission = REST_TIME
-	add_money(wave * 50)
-	hud.banner("Ronda %d superada  ·  +%d Brasas" % [wave, wave * 50], 2.5)
+	var bonus := add_money(wave * 50)
+	hud.banner("Ronda %d superada  ·  +%d Brasas" % [wave, bonus], 2.5)
 	Sfx.play("wave_clear", null, -3.0, 0.0)
 	_spawn_loot(5 + wave)
 
@@ -359,7 +363,11 @@ func _spawn_enemy() -> void:
 			far_pts.append(sp)
 	var pts: Array[Vector3] = far_pts if not far_pts.is_empty() else open_pts
 	var pos: Vector3 = pts[randi() % pts.size()]
-	pos += Vector3(randf_range(-1.5, 1.5), 0.2, randf_range(-1.5, 1.5))
+	# Un poco de dispersión, pero nunca dentro del bosque ni de un objeto.
+	var jit := pos + Vector3(randf_range(-1.2, 1.2), 0.0, randf_range(-1.2, 1.2))
+	if world.passable(world.cell_of(jit)) and world._edge_depth_inside(world.cell_of(jit)) == 2:
+		pos = jit
+	pos.y = 0.2
 	var kind := "hueco"
 	var r := randf()
 	if wave >= 6 and r < 0.06 + 0.01 * wave:

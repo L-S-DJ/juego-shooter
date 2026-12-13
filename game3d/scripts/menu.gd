@@ -4,12 +4,12 @@ extends Control
 
 const Settings := preload("res://scripts/settings.gd")
 const GAME_SCENE := "res://scenes/main.tscn"
-const VERSION := "v0.4a · prototipo"
+const VERSION := "v0.4a3 · prototipo"
 const CONTROLS := "WASD · mover\nShift · correr\nRatón · apuntar\nClic izquierdo · disparar o usar\nR · recargar\n1-5 o rueda · elegir ranura\nE · recoger, comprar o abrir zonas\nG · soltar · Tab · inventario\nRetroceso · saltar el descanso\nEsc · pausa"
 
 ## Mapas del modo supervivencia; los que no tienen escena aún aparecen como «Próximamente».
 const MAPS := [
-	{"name": "Bosque tenebroso", "desc": "Niebla, árboles en llamas y cinco zonas que se abren con Brasas.", "ready": true},
+	{"name": "Bosque tenebroso", "desc": "Niebla, árboles en llamas y ocho zonas que se abren con Brasas.", "ready": true},
 	{"name": "Aldea anegada", "desc": "Casas sobre pilotes, agua y lluvia. (v0.5)", "ready": false},
 	{"name": "Minas de ceniza", "desc": "Túneles, vagonetas y un generador de luz. (v0.6)", "ready": false},
 ]
