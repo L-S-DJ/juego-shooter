@@ -1,0 +1,22 @@
+[gd_resource type="Resource" script_class="WeaponData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://resources/weapon_data.gd" id="1_wd"]
+
+[resource]
+script = ExtResource("1_wd")
+display_name = "Hacha arrojadiza"
+key_label = "2"
+damage_type = 1
+damage = 40.0
+damage_far = 40.0
+falloff_start = 150.0
+falloff_end = 300.0
+pellets = 1
+spread_deg = 0.0
+cooldown = 0.8
+projectile_speed = 600.0
+range_px = 600.0
+projectile_radius = 8.0
+spin_speed = 12.0
+burn_dps = 0.0
+burn_duration = 0.0

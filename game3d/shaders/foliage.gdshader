@@ -1,0 +1,36 @@
+shader_type spatial;
+// Copa de árbol: balanceo por viento, translucidez y versión en llamas.
+
+uniform sampler2D leaf_noise : hint_default_white, filter_linear_mipmap, repeat_enable;
+uniform sampler2D leaf_normal : hint_normal, filter_linear_mipmap, repeat_enable;
+uniform vec3 leaf_dark : source_color = vec3(0.012, 0.03, 0.018);
+uniform vec3 leaf_light : source_color = vec3(0.05, 0.085, 0.04);
+uniform vec3 ember_color : source_color = vec3(1.0, 0.3, 0.04);
+uniform float sway = 0.35;
+instance uniform float burn = 0.0;
+instance uniform float seed = 0.0;
+
+void vertex() {
+	vec3 w = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
+	float h = clamp(VERTEX.y + 1.0, 0.0, 3.0);
+	float s = sin(TIME * 1.1 + w.x * 0.21 + w.z * 0.17 + seed) * sway * h * 0.12;
+	s += sin(TIME * 2.7 + w.x * 0.9) * 0.02 * h;
+	VERTEX.x += s;
+	VERTEX.z += s * 0.6;
+}
+
+void fragment() {
+	vec2 uv = UV * vec2(5.0, 3.0) + vec2(seed);
+	float n = texture(leaf_noise, uv).r;
+	float n2 = texture(leaf_noise, uv * 2.3 + vec2(0.3)).r;
+	vec3 c = mix(leaf_dark, leaf_light, n * n2 * 1.6);
+	vec3 charred = vec3(0.015, 0.012, 0.01);
+	ALBEDO = mix(c, charred, burn);
+	ROUGHNESS = 0.85;
+	SPECULAR = 0.25;
+	NORMAL_MAP = texture(leaf_normal, uv).rgb;
+	NORMAL_MAP_DEPTH = 2.0;
+	BACKLIGHT = mix(leaf_light * 0.6, vec3(0.0), burn);
+	float flick = 0.5 + 0.5 * sin(TIME * 9.0 + n2 * 40.0 + seed);
+	EMISSION = ember_color * smoothstep(0.55, 0.8, n2) * burn * flick * 5.0;
+}

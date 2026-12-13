@@ -1,0 +1,22 @@
+[gd_resource type="Resource" script_class="WeaponData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://resources/weapon_data.gd" id="1_wd"]
+
+[resource]
+script = ExtResource("1_wd")
+display_name = "Escopeta"
+key_label = "1"
+damage_type = 2
+damage = 8.0
+damage_far = 2.0
+falloff_start = 150.0
+falloff_end = 300.0
+pellets = 5
+spread_deg = 20.0
+cooldown = 0.45
+projectile_speed = 1000.0
+range_px = 600.0
+projectile_radius = 3.0
+spin_speed = 0.0
+burn_dps = 0.0
+burn_duration = 0.0

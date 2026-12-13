@@ -1,0 +1,55 @@
+---
+tipo: nota
+proyecto: juego-shooter
+actualizado: 2026-12-13
+descripcion: Historia de juego-shooter; la entrada más nueva arriba. Solo se añade.
+---
+# juego-shooter · bitácora
+
+Entrada nueva arriba. Estado actual: [[juego-shooter/ultimo-avance|último avance]].
+
+## 2026-12-13 12:40 · claude-code (Opus 5.5) · plan 0.4a2
+- Leonardo probó v0.4a: le agrada. Pide mapa con ramificaciones, estructuras (chozas, autos), golpe crítico y compras dentro de las estructuras.
+- Plan 0.4a2 escrito en `docs/avance-04.md` (7 zonas en árbol con un atajo, navegación adelantada de 0.4b, 4 tipos de compra, crítico 8 % + 2 % por rareza, ×2). Sin código: espera OK.
+
+## 2026-12-13 · claude-code (Opus 5.5) · decisión de inspiración
+- Leonardo: Call of Duty (modo zombis) y Minigore 2 son inspiración; no se añaden a las marcas prohibidas. Registrado en `CLAUDE.md`, `brief-04`, `avance-04` y `decisiones/decision-shooter-inspiracion-cod-minigore.md`.
+
+## 2026-12-13 12:05 · claude-code (Opus 5.5) · v0.4a modo supervivencia + menú
+- Leonardo eligió **modo supervivencia** y pidió empezar por 0.4a con un menú y una lista de avance para otros agentes.
+- Creado `docs/avance-04.md` (lista por fases y notas técnicas).
+- Código (`game3d/`): `menu.gd` + `scenes/menu.tscn` (escena de inicio), `settings.gd` (opciones guardadas); cambios en `world.gd` (5 zonas, empalizadas con MultiMesh, puertas, armas de pared, cabaña, tumbas, rutas por puertas, calidad baja), `main.gd` (Brasas, compras, rondas, spawns por zona, menú), `enemy.gd` (velocidad por ronda, despertar, rutas, no golpea a través de muros), `player.gd` (pistola infinita, +10 por impacto, compras con E), `hud.gd` (Brasas, avisos, pausa y fin con botones), `items.gd` (pistola), `sfx.gd` (sonidos de compra y puerta).
+- Errores encontrados al compilar: 2 de tipado en `world.gd` (variables inferidas de un Array sin tipo) → tipo explícito `Vector3`.
+- Verificación: 0 errores headless; prueba de humo con 22 comprobaciones y 0 fallos; con ventana sin errores, unos 89 FPS sin V-Sync; capturas revisadas (se añadió luz a las puertas). Export: `build/v0.4a.exe` (109 249 696 bytes); Windows bloqueó ejecutarlo (Control inteligente de aplicaciones).
+- Costo: una sesión de Claude Code, sin gastos externos.
+
+## 2026-12-13 · claude-code (Opus 5.5) · plan de v0.4
+- Pedido de Leonardo (aprobó v0.3): planificar la siguiente versión en el estilo de modo zombis por rondas, solo plan, sin código.
+- Creado `docs/brief-04.md`: 3 mapas con zonas que se compran, rondas sin fin con ronda especial y jefe, 5 enemigos nuevos, dinero «Brasas», Relicario (caja de armas), Forja, 6 Brebajes, 5 Reliquias, salto y salto ágil, curva de velocidad (55 % en la ronda 1 → 100 % en la 6), 7 fases.
+- Nombres propios; recomendación de añadir Call of Duty / Black Ops a las marcas prohibidas.
+
+## 2026-12-13 10:05 · claude-code (Opus 5.5) · v0.3 compilada y exportada
+- Importación y ejecución headless (600 cuadros) con Godot 4.7.2: **0 errores** de script y de shader. No hizo falta corregir código.
+- Ejecución con ventana (20 s, Vulkan Forward+, RTX 2050): 0 errores de render o de shader; 60 FPS con V-Sync y unos 109 FPS (9,2 ms) sin V-Sync. Un bajón a 24 FPS en el arranque (compilación de shaders).
+- Prueba de humo temporal (disparo, movimiento, cambio de ranura, recarga, recoger, soltar, inventario, muertes de enemigos, muerte del jugador y reinicio): sin errores. El script temporal se borró.
+- Exportado `build/v0.3.exe` (109 218 808 bytes) y probado: arranca y cierra con código 0.
+- Avisos pendientes (inofensivos, al salir): «ObjectDB instances leaked» y «7 RIDs of type Texture leaked».
+- Riesgos de rendimiento: niebla volumétrica + FogVolumes, SSR, SSAO, TAA y glow a la vez; 14 luces de fuego (6 con sombra) más la luna con sombra; unos 200 árboles como nodos sueltos (sin MultiMesh); un GPUParticles3D nuevo por cada impacto (la escopeta crea varios por disparo); tirones por compilación de shaders al arrancar.
+- Costo: una sesión de Claude Code, sin gastos externos.
+
+## 2026-12-13 · claude-code · v0.3 Bosque tenebroso
+- Pedido de Leonardo: segunda versión con el primer mapa en un bosque tenebroso, con libertad para elegir motor.
+- Decisión: Godot 4.7 Forward+ en un proyecto nuevo, `game3d/` (3D con cámara cenital). Three.js y Unreal se descartaron (ver `docs/brief-03.md`).
+- Construido: niebla volumétrica + FogVolumes, 14 árboles en llamas, SSR + sonda de reflejo, shaders de suelo, corteza, follaje y agua, 3 enemigos, 3 armas con 5 rarezas, 4 consumibles, botín, oleadas, HUD completo, inventario de 5 ranuras y audio sintetizado.
+- Límite: la sesión no podía ejecutar Godot ni usar la red, así que el código **no está compilado**. Se dejó `game3d/verificar-y-exportar.cmd`.
+- `game/` no se tocó.
+
+## 2026-12-04 · claude-desktop · creación
+- Se crea la bitácora y el primer `ultimo-avance.md`, armado con `CLAUDE.md`, reportes y archivos recientes.
+
+<!-- orden-vault:inicio -->
+## Navegación
+- ⬆️ [[juego-shooter/_indice|juego-shooter]]
+- 🏠 [[Inicio]]
+<!-- orden-vault:fin -->
+

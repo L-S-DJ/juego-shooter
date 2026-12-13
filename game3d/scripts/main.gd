@@ -1,0 +1,431 @@
+extends Node3D
+## v0.4a · Modo supervivencia, mapa 1 "Bosque tenebroso": rondas, Brasas (dinero),
+## zonas que se compran, armas de pared y HUD.
+
+const WorldScript := preload("res://scripts/world.gd")
+const PlayerScript := preload("res://scripts/player.gd")
+const EnemyScript := preload("res://scripts/enemy.gd")
+const PickupScript := preload("res://scripts/pickup.gd")
+const HudScript := preload("res://scripts/hud.gd")
+const Items := preload("res://scripts/items.gd")
+const Settings := preload("res://scripts/settings.gd")
+const MENU_SCENE := "res://scenes/menu.tscn"
+
+const CAM_OFFSET := Vector3(0, 19, 12)
+const MAX_ALIVE := 24
+const START_MONEY := 500
+## Multiplicador de velocidad de los enemigos por ronda (índice = ronda - 1); desde la 6, 100 %.
+const SPEED_CURVE := [0.55, 0.65, 0.75, 0.85, 0.93, 1.0]
+const REST_TIME := 10.0
+
+var game: Node3D            # todo lo que se pausa
+var world                   # world.gd
+var player                  # player.gd
+var camera: Camera3D
+var hud                     # hud.gd
+
+var wave := 0
+var intermission := 6.0
+var to_spawn := 0
+var kills := 0
+var score := 0              # Brasas ganadas en total
+var money := START_MONEY    # Brasas disponibles
+var game_over := false
+var _spawn_cd := 0.0
+var _hp_mult := 1.0
+var _cam_pos := Vector3.ZERO
+
+
+func _ready() -> void:
+	process_mode = Node.PROCESS_MODE_ALWAYS
+	Settings.load_all()
+	get_tree().paused = false
+	randomize()
+	_setup_input()
+
+	game = Node3D.new()
+	game.name = "Partida"
+	game.process_mode = Node.PROCESS_MODE_PAUSABLE
+	add_child(game)
+
+	world = Node3D.new()
+	world.set_script(WorldScript)
+	game.add_child(world)
+	world.build()
+
+	player = CharacterBody3D.new()
+	player.set_script(PlayerScript)
+	game.add_child(player)
+	player.global_position = Vector3(0, 0.1, 0)
+	player.main = self
+
+	camera = Camera3D.new()
+	camera.fov = 50.0
+	camera.far = 200.0
+	add_child(camera)
+	camera.current = true
+	_cam_pos = player.global_position + CAM_OFFSET
+	camera.global_position = _cam_pos
+	camera.look_at(player.global_position, Vector3.UP)
+	player.camera = camera
+
+	hud = CanvasLayer.new()
+	hud.set_script(HudScript)
+	add_child(hud)
+	hud.player = player
+	hud.main = self
+
+	player.hurt.connect(func(_a: float) -> void: hud.flash_damage())
+	player.player_died.connect(_on_player_died)
+	player.message.connect(func(t: String) -> void: hud.toast(t))
+
+	Sfx.loop_2d("wind", game, -6.0)
+	Sfx.loop_2d("drone", game, -14.0)
+
+	_initial_loot()
+	Input.mouse_mode = Input.MOUSE_MODE_CONFINED_HIDDEN
+	hud.banner("El bosque arde. Sobreviva a las hordas.", 4.0)
+	hud.toast("Gane Brasas con cada impacto y baja. Abra zonas y compre armas con E.")
+
+
+# ------------------------------------------------------------------ entrada
+func _add_action(action: String, keys: Array, mouse_button: int = 0) -> void:
+	if InputMap.has_action(action):
+		return
+	InputMap.add_action(action)
+	for k in keys:
+		var ev := InputEventKey.new()
+		ev.physical_keycode = k
+		InputMap.action_add_event(action, ev)
+	if mouse_button != 0:
+		var mb := InputEventMouseButton.new()
+		mb.button_index = mouse_button
+		InputMap.action_add_event(action, mb)
+
+
+func _setup_input() -> void:
+	_add_action("move_forward", [KEY_W, KEY_UP])
+	_add_action("move_back", [KEY_S, KEY_DOWN])
+	_add_action("move_left", [KEY_A, KEY_LEFT])
+	_add_action("move_right", [KEY_D, KEY_RIGHT])
+	_add_action("sprint", [KEY_SHIFT])
+	_add_action("reload", [KEY_R])
+	_add_action("interact", [KEY_E])
+	_add_action("drop", [KEY_G])
+	_add_action("inventory", [KEY_TAB])
+	_add_action("pause", [KEY_ESCAPE])
+	_add_action("restart", [KEY_ENTER, KEY_KP_ENTER])
+	_add_action("skip_rest", [KEY_BACKSPACE])
+	_add_action("quit", [KEY_Q])
+	_add_action("fire", [], MOUSE_BUTTON_LEFT)
+	for i in 5:
+		_add_action("slot_%d" % (i + 1), [KEY_1 + i])
+
+
+func _unhandled_input(event: InputEvent) -> void:
+	if event.is_action_pressed("inventory"):
+		hud.toggle_inventory(true)
+	elif event.is_action_released("inventory"):
+		hud.toggle_inventory(false)
+	if game_over:
+		if event.is_action_pressed("restart"):
+			_restart()
+		return
+	if event.is_action_pressed("pause"):
+		set_paused(not get_tree().paused)
+	elif get_tree().paused and event.is_action_pressed("quit"):
+		get_tree().quit()
+	elif not get_tree().paused and event.is_action_pressed("skip_rest") and intermission > 0.5 and wave > 0:
+		intermission = 0.5
+
+
+func set_paused(p: bool) -> void:
+	get_tree().paused = p
+	hud.show_pause(p)
+	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE if p else Input.MOUSE_MODE_CONFINED_HIDDEN
+
+
+func _restart() -> void:
+	get_tree().paused = false
+	get_tree().reload_current_scene()
+
+
+func go_to_menu() -> void:
+	get_tree().paused = false
+	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+	get_tree().change_scene_to_file(MENU_SCENE)
+
+
+# ------------------------------------------------------------------ Brasas
+func add_money(n: int) -> void:
+	money += n
+	score += n
+	hud.money_pop(n)
+
+
+func try_buy(b: Dictionary) -> void:
+	if game_over:
+		return
+	var price: int = b["price"]
+	if b["type"] == "door":
+		if money < price:
+			_no_money(price)
+			return
+		money -= price
+		hud.money_pop(-price)
+		world.open_zone(b["zone"])
+		Sfx.play("door", b["pos"], 2.0, 0.0)
+		hud.banner("Zona abierta: %s" % world.ZONES[b["zone"]]["name"], 2.5)
+	elif b["type"] == "wall":
+		var id: String = b["weapon"]
+		var slot: int = player.has_weapon(id)
+		if slot >= 0:
+			price = price / 2
+			var w: Dictionary = Items.WEAPONS[id]
+			if player.slots[slot]["mag"] >= w["mag"] and player.ammo[w["ammo"]] >= Items.AMMO_MAX:
+				hud.toast("Munición completa")
+				return
+			if money < price:
+				_no_money(price)
+				return
+			money -= price
+			hud.money_pop(-price)
+			player.refill_weapon(slot)
+			Sfx.play("buy", null, -2.0, 0.0)
+			hud.toast("Munición: %s" % w["name"])
+		else:
+			if money < price:
+				_no_money(price)
+				return
+			money -= price
+			hud.money_pop(-price)
+			player.give_weapon(id)
+			Sfx.play("buy", null, -2.0, 0.0)
+			hud.toast("Comprado: %s" % Items.WEAPONS[id]["name"])
+
+
+func _no_money(price: int) -> void:
+	Sfx.play("empty", null, -2.0, 0.0)
+	hud.toast("Faltan %d Brasas" % (price - money))
+
+
+## Precio que se muestra en el aviso de compra (la munición cuesta la mitad).
+func buy_label(b: Dictionary) -> String:
+	if b["type"] == "door":
+		return "[E] Abrir %s · %d Brasas" % [world.ZONES[b["zone"]]["name"], b["price"]]
+	var w: Dictionary = Items.WEAPONS[b["weapon"]]
+	if player.has_weapon(b["weapon"]) >= 0:
+		return "[E] Munición de %s · %d Brasas" % [w["name"], int(b["price"]) / 2]
+	return "[E] Comprar %s · %d Brasas" % [w["name"], b["price"]]
+
+
+# ------------------------------------------------------------------ ciclo
+func _process(delta: float) -> void:
+	if get_tree().paused:
+		return
+	_update_camera(delta)
+	if game_over:
+		return
+	_update_waves(delta)
+
+
+func _update_camera(delta: float) -> void:
+	var focus: Vector3 = player.global_position.lerp(player.aim_point, 0.22)
+	focus.y = 0.0
+	_cam_pos = _cam_pos.lerp(focus + CAM_OFFSET, clampf(delta * 6.0, 0.0, 1.0))
+	var shake: float = player.take_shake()
+	var off := Vector3(randf_range(-1, 1), randf_range(-1, 1), randf_range(-1, 1)) * shake * 0.6
+	camera.global_position = _cam_pos + off
+	camera.look_at(_cam_pos - CAM_OFFSET + off * 0.5, Vector3.UP)
+
+
+func remaining() -> int:
+	return to_spawn + get_tree().get_nodes_in_group("enemies").size()
+
+
+func _update_waves(delta: float) -> void:
+	if intermission > 0.0:
+		intermission -= delta
+		if intermission <= 0.0:
+			_start_wave()
+		return
+	if to_spawn > 0:
+		_spawn_cd -= delta
+		if _spawn_cd <= 0.0 and get_tree().get_nodes_in_group("enemies").size() < MAX_ALIVE:
+			_spawn_cd = maxf(0.25, 0.9 - wave * 0.05)
+			_spawn_enemy()
+	elif get_tree().get_nodes_in_group("enemies").is_empty():
+		_wave_cleared()
+
+
+func _start_wave() -> void:
+	wave += 1
+	to_spawn = enemies_for_round(wave)
+	_hp_mult = hp_mult_for_round(wave)
+	hud.banner("RONDA %d" % wave, 2.5)
+	Sfx.play("wave_start", null, -2.0, 0.0)
+
+
+func _wave_cleared() -> void:
+	intermission = REST_TIME
+	add_money(wave * 50)
+	hud.banner("Ronda %d superada  ·  +%d Brasas" % [wave, wave * 50], 2.5)
+	Sfx.play("wave_clear", null, -3.0, 0.0)
+	_spawn_loot(5 + wave)
+
+
+static func enemies_for_round(n: int) -> int:
+	if n <= 10:
+		return 6 + 3 * n
+	return mini(36 + 5 * (n - 10), 120)
+
+
+static func hp_mult_for_round(n: int) -> float:
+	if n <= 9:
+		return 1.0 + (n - 1) * 0.12
+	return (1.0 + 8 * 0.12) * pow(1.08, n - 9)
+
+
+static func speed_mult_for_round(n: int) -> float:
+	return SPEED_CURVE[clampi(n - 1, 0, SPEED_CURVE.size() - 1)]
+
+
+func _spawn_enemy() -> void:
+	# Solo en zonas abiertas y, si se puede, a más de 15 m del jugador.
+	var open_pts: Array[Vector3] = []
+	var far_pts: Array[Vector3] = []
+	for i in world.spawn_points.size():
+		if not world.zone_open[world.spawn_zones[i]]:
+			continue
+		var sp: Vector3 = world.spawn_points[i]
+		open_pts.append(sp)
+		if sp.distance_to(player.global_position) > 15.0:
+			far_pts.append(sp)
+	var pts: Array[Vector3] = far_pts if not far_pts.is_empty() else open_pts
+	var pos: Vector3 = pts[randi() % pts.size()]
+	pos += Vector3(randf_range(-1.5, 1.5), 0.2, randf_range(-1.5, 1.5))
+	var kind := "hueco"
+	var r := randf()
+	if wave >= 6 and r < 0.06 + 0.01 * wave:
+		kind = "coloso"
+	elif wave >= 3 and r < 0.38:
+		kind = "brasa"
+	var e = CharacterBody3D.new()
+	e.set_script(EnemyScript)
+	game.add_child(e)
+	e.global_position = pos
+	e.setup(kind, player, _hp_mult, speed_mult_for_round(wave), world)
+	e.died.connect(_on_enemy_died)
+	to_spawn -= 1
+
+
+func _on_enemy_died(e: Node3D) -> void:
+	kills += 1
+	add_money(60)
+	# Las armas ya no salen de los enemigos: se compran (pared y, en 0.4c, Relicario).
+	var r := randf()
+	if r < 0.30:
+		_drop(_random_ammo(), e.global_position)
+	elif r < 0.40:
+		_drop(_random_consumable(), e.global_position)
+
+
+func _on_player_died() -> void:
+	game_over = true
+	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+	hud.show_end("HA CAÍDO EN EL BOSQUE\n\nRonda alcanzada: %d\nBajas: %d\nBrasas ganadas: %d" % [wave, kills, score])
+
+
+# ------------------------------------------------------------------ botín
+func _drop(item: Dictionary, pos: Vector3) -> Area3D:
+	var pk = Area3D.new()
+	pk.set_script(PickupScript)
+	game.add_child(pk)
+	pk.global_position = Vector3(pos.x, 0.0, pos.z)
+	pk.setup(item)
+	return pk
+
+
+func _random_ammo() -> Dictionary:
+	var r := randf()
+	if r < 0.4:
+		return {"kind": "ammo", "id": "ligera", "count": 30}
+	if r < 0.75:
+		return {"kind": "ammo", "id": "media", "count": 20}
+	return {"kind": "ammo", "id": "cartuchos", "count": 6}
+
+
+func _random_consumable() -> Dictionary:
+	var r := randf()
+	if r < 0.4:
+		return Items.consumable_item("venda", 5)
+	if r < 0.68:
+		return Items.consumable_item("pocion_peq", 3)
+	if r < 0.85:
+		return Items.consumable_item("botiquin", 1)
+	return Items.consumable_item("pocion", 1)
+
+
+func _random_weapon() -> Dictionary:
+	var ids := Items.WEAPONS.keys()
+	var id: String = ids[randi() % ids.size()]
+	var roll := randf() + wave * 0.04
+	var rarity := 0
+	if roll > 1.15:
+		rarity = 4
+	elif roll > 0.95:
+		rarity = 3
+	elif roll > 0.75:
+		rarity = 2
+	elif roll > 0.45:
+		rarity = 1
+	return Items.weapon_item(id, rarity)
+
+
+func _random_loot() -> Dictionary:
+	if randf() < 0.55:
+		return _random_ammo()
+	return _random_consumable()
+
+
+func _spawn_loot(count: int) -> void:
+	var pts: Array = world.loot_points.duplicate()
+	pts.shuffle()
+	var placed := 0
+	for p in pts:
+		if placed >= count:
+			break
+		if not world.is_open_at(p):
+			continue
+		var taken := false
+		for pk in get_tree().get_nodes_in_group("pickups"):
+			if (pk as Node3D).global_position.distance_to(p) < 1.5:
+				taken = true
+				break
+		if taken:
+			continue
+		_drop(_random_loot(), p)
+		placed += 1
+
+
+func _initial_loot() -> void:
+	_drop(Items.consumable_item("pocion_peq", 3), Vector3(0, 0, 4))
+	_spawn_loot(8)
+
+
+# ------------------------------------------------------------------ efectos
+func damage_number(pos: Vector3, dmg: float) -> void:
+	var l := Label3D.new()
+	l.text = str(int(round(dmg)))
+	l.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	l.no_depth_test = true
+	l.font_size = 48
+	l.outline_size = 10
+	l.modulate = Color(1.0, 0.9, 0.4) if dmg < 30.0 else Color(1.0, 0.45, 0.2)
+	l.pixel_size = 0.01
+	game.add_child(l)
+	l.global_position = pos + Vector3(randf_range(-0.3, 0.3), 0.6, randf_range(-0.3, 0.3))
+	var tw := l.create_tween()
+	tw.tween_property(l, "global_position:y", l.global_position.y + 1.4, 0.6).set_ease(Tween.EASE_OUT)
+	tw.parallel().tween_property(l, "modulate:a", 0.0, 0.6).set_delay(0.2)
+	tw.tween_callback(l.queue_free)

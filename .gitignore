@@ -1,0 +1,8 @@
+# Ejecutables exportados (más de 100 MB; se comparten aparte)
+build/
+# Caché del editor de Godot
+.godot/
+*.import.tmp
+# Configuración local de agentes
+.claude/
+.ccgui/

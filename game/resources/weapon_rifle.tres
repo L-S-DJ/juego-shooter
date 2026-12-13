@@ -1,0 +1,22 @@
+[gd_resource type="Resource" script_class="WeaponData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://resources/weapon_data.gd" id="1_wd"]
+
+[resource]
+script = ExtResource("1_wd")
+display_name = "Rifle ígneo"
+key_label = "3"
+damage_type = 3
+damage = 25.0
+damage_far = 25.0
+falloff_start = 150.0
+falloff_end = 300.0
+pellets = 1
+spread_deg = 0.0
+cooldown = 0.7
+projectile_speed = 1100.0
+range_px = 1200.0
+projectile_radius = 4.0
+spin_speed = 0.0
+burn_dps = 5.0
+burn_duration = 2.0
