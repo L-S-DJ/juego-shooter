@@ -8,6 +8,11 @@ descripcion: Historia de juego-shooter; la entrada más nueva arriba. Solo se a�
 
 Entrada nueva arriba. Estado actual: [[juego-shooter/ultimo-avance|último avance]].
 
+## 2026-12-14 16:30 · claude-code (Opus 5.5) · v0.4d energía, cercas y modo de prueba
+- Pedido de Leonardo (el arte nuevo se deja para después): energía en los 3 mapas (las armas de pared fuera del inicio la necesitan), cercas eléctricas con interruptor, Cofre del núcleo con el Desintegrador (pide todo abierto y energía), mesa de armaduras (vida, escudo, velocidad, resistencia, regeneración) y modo de prueba (inmortal, Brasas infinitas, panel F1/PRUEBA).
+- Verificación: 38/38 nuevas + 31/31, 21/21, 14/14, 60/60, puntería OK. Cerca encendida 59-61 FPS en PC. Export `v0.4d.exe` y `v0.4d.apk`, APK por Tailscale (solo red privada).
+- Costo: una sesión de Claude Code, sin gastos externos.
+
 ## 2026-12-14 15:45 · claude-code (Opus 5.5) · v0.4c aliados y mejoras de armas
 - OK de Leonardo al plan brief-05 parte B: mesa de armero (5 mejoras, nivel de arma), munición especial (incendiaria, hielo, perforante), aliados tras cada jefe (4 papeles, inventario, derribado y levantar) y baliza de refuerzo (tope 5).
 - Verificación: 31/31 nuevas + 21/21, 14/14, 3/3, 60/60. Export `v0.4c.exe` y `v0.4c.apk`, APK por Tailscale (solo red privada).

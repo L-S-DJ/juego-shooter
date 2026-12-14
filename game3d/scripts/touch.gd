@@ -72,6 +72,14 @@ func _buttons() -> Dictionary:
 	}
 
 
+## Modo de prueba: botón PRUEBA arriba al centro-izquierda.
+func _extra_buttons(bs: Dictionary) -> Dictionary:
+	if main != null and main.test_mode:
+		var u := _u()
+		bs["test"] = [Vector2(u * 0.065, u * 0.30), u * 0.06, "PRUEBA"]
+	return bs
+
+
 func _active() -> bool:
 	return main != null and not main.game_over and not get_tree().paused
 
@@ -102,7 +110,7 @@ func _input(event: InputEvent) -> void:
 
 
 func _touch_down(idx: int, p: Vector2) -> void:
-	var bs := _buttons()
+	var bs := _extra_buttons(_buttons())
 	for bname in bs:
 		var b: Array = bs[bname]
 		if p.distance_to(b[0]) <= float(b[1]) * 1.25:
@@ -197,6 +205,9 @@ func _press_button(bname: String) -> void:
 		"drop":
 			if player != null:
 				player.drop_selected()
+		"test":
+			if main != null:
+				main.open_shop("test")
 		"pause":
 			if main != null:
 				main.set_paused(true)
@@ -244,7 +255,7 @@ func _on_draw() -> void:
 		var t0 := "DISPARAR"
 		var sz0 := _font.get_string_size(t0, HORIZONTAL_ALIGNMENT_CENTER, -1, fs0)
 		_pad.draw_string(_font, rb + Vector2(-sz0.x * 0.5, fs0 * 0.35), t0, HORIZONTAL_ALIGNMENT_CENTER, -1, fs0, Color(1, 0.9, 0.75, 0.55))
-	var bs := _buttons()
+	var bs := _extra_buttons(_buttons())
 	var held: Array = _btn_down.values()
 	for bname in bs:
 		var b: Array = bs[bname]

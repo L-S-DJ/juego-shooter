@@ -304,3 +304,12 @@ func _build_all() -> void:
 		var thump := pow(maxf(sin(TAU * 8.0 * t), 0.0), 6.0)
 		gen[i] = (sin(TAU * 50.0 * t) * 0.35 + sin(TAU * 100.0 * t) * 0.15 + _n() * 0.05) * (0.6 + 0.4 * thump)
 	streams["generator"] = _to_stream(gen, true)
+
+	# Chispazo eléctrico (v0.4d): zumbido cuadrado con ruido que se apaga (cerca y Desintegrador)
+	var zap := _buf(0.3)
+	for i in zap.size():
+		var t := float(i) / RATE
+		var env := exp(-t * 14.0)
+		var sq := 1.0 if sin(TAU * (140.0 + 900.0 * exp(-t * 30.0)) * t) > 0.0 else -1.0
+		zap[i] = (sq * 0.35 + _n() * 0.45) * env
+	streams["zap"] = _to_stream(zap)

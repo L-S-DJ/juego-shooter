@@ -1,7 +1,7 @@
 ---
 tipo: nota
 proyecto: juego-shooter
-actualizado: 2026-12-13
+actualizado: 2026-12-14
 descripcion: Lista de avance de v0.4 (modo supervivencia) por fases; cada agente marca lo que hizo para que otro continúe sin pisar.
 ---
 # v0.4 · lista de avance (modo supervivencia)
@@ -63,6 +63,14 @@ Pedido: mapa con ramificaciones (menos cuadrado), estructuras decorativas (choza
 
 ### Arte
 Estructuras hechas por código con piezas simples (mismo estilo que v0.4a). Modelos gratuitos CC0 (Kenney, Poly Haven) solo con aprobación de Leonardo.
+
+## 0.4d · detalle (pedido de Leonardo tras v0.4c, 2026-12-14; el arte nuevo queda para después)
+- [x] **Energía en los 3 mapas:** todo empieza apagado. Las armas de pared fuera del claro inicial, la mesa de armaduras, las cercas y el Cofre del núcleo piden energía (la etiqueta dice «requiere energía»). Generador de 1000 en el Bosque y la Aldea; en las Minas es el generador que ya había.
+- [x] **Cercas eléctricas:** 2 por mapa, en los senderos más largos (en la Aldea no van en los puentes). Interruptor de 750: encendida 25 s, 150 de daño cada 0,25 s (jefes 25 %, al jugador 8), luego 30 s de recarga.
+- [x] **Cofre del núcleo** en el claro inicial: 5000 Brasas y pide **todas las zonas abiertas** y energía. Entrega el **Desintegrador** (munición de energía, 20 por cargador, 120 de daño, explosión de 3 m). Si ya lo tiene, rellena a mitad de precio.
+- [x] **Mesa de armaduras** (requiere energía): vida +25 (3 niveles), escudo +25 (2), velocidad +6 % (3), resistencia −8 % (3) y regeneración (3 por segundo tras 4 s sin daño). De 1000 a 4500 por nivel.
+- [x] **Modo de prueba** (botón en el menú principal): inmortal, Brasas infinitas, y un panel con F1 o el botón PRUEBA en el teléfono. Permite saltar o avanzar rondas, ir al jefe o hacerlo aparecer, abrir todo, encender la energía, llamar un aliado, llenar la munición, recibir el Desintegrador y matar a las criaturas.
+- Verificación: prueba nueva 38/38, y las anteriores siguen en verde (31/31, 21/21, 14/14, 60/60, puntería sin fallos). Con la cerca encendida se mantienen 59-61 FPS en PC; solo hay un tirón la primera vez que se enciende, mientras se compila su material. Exportadas `build/v0.4d.exe` y `build/v0.4d.apk`.
 
 ## 0.4c · detalle (plan `docs/brief-05.md`, parte B; OK de Leonardo 2026-12-14)
 - [x] **0.4c1 · Mesa de armero** en el claro inicial de los 3 mapas (se ubica sola en un hueco libre). Pausa la partida y abre un panel para el arma en la mano: cargador +20 %/nivel, recarga −15 %/nivel, mira láser (línea verde y −30 % de dispersión), cadencia +10 %/nivel, calibre +10 %/nivel. Nivel del arma = mejoras (máximo 13), visible en la ranura y en el HUD. Las mejoras viajan con el arma (`it["mods"]`; `Items.wstats(it)` calcula los datos).

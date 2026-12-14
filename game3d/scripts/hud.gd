@@ -464,6 +464,8 @@ func _process(delta: float) -> void:
 
 	if player == null:
 		return
+	_hp_bar.max_value = player.max_health
+	_sh_bar.max_value = player.max_shield
 	_hp_bar.value = player.health
 	_sh_bar.value = player.shield
 	_hp_lbl.text = str(ceili(player.health))
@@ -550,11 +552,25 @@ func _process(delta: float) -> void:
 
 
 ## Tienda (v0.4c): filas {text, button, enabled, cb, color?}.
-func show_shop(title: String, sub: String, rows: Array) -> void:
+func show_shop(title: String, sub: String, rows: Array, grid: bool = false) -> void:
 	_shop_title.text = title
 	_shop_sub.text = sub
 	for c in _shop_rows.get_children():
 		c.queue_free()
+	if grid:
+		# Modo de prueba: solo botones, en dos columnas (cabe en el teléfono).
+		var g := GridContainer.new()
+		g.columns = 2
+		g.add_theme_constant_override("h_separation", 8)
+		g.add_theme_constant_override("v_separation", 6)
+		for r in rows:
+			var gb := _button(r["button"], r["cb"])
+			gb.custom_minimum_size = Vector2(280, 46)
+			gb.disabled = not r["enabled"]
+			g.add_child(gb)
+		_shop_rows.add_child(g)
+		_shop_panel.visible = true
+		return
 	for r in rows:
 		var hb := HBoxContainer.new()
 		hb.add_theme_constant_override("separation", 10)

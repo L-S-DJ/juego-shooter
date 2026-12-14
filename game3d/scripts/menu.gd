@@ -6,8 +6,9 @@ extends Control
 
 const Settings := preload("res://scripts/settings.gd")
 const WorldScript := preload("res://scripts/world.gd")
+const MainScript := preload("res://scripts/main.gd")
 const GAME_SCENE := "res://scenes/main.tscn"
-const VERSION := "v0.4c · prototipo"
+const VERSION := "v0.4d · prototipo"
 const CONTROLS := "WASD · mover\nShift · correr\nRatón · apuntar\nClic izquierdo · disparar o usar\nR · recargar\n1-5 o rueda · elegir ranura\nE · recoger, comprar o abrir zonas\nG · tirar el objeto de la ranura · Tab · inventario\nRetroceso · saltar el descanso\nEsc · pausa"
 const CONTROLS_TOUCH := "Palanca izquierda · moverse (al fondo, correr)\nPalanca derecha · apuntar y disparar\nDisparo automático: solo mientras se mueve\ncon la palanca izquierda (se puede apagar)\nE · recoger, comprar · R · recargar\nToque una ranura para elegirla · TIRAR · soltarla\nARMA · siguiente ranura · II · pausa"
 
@@ -176,7 +177,13 @@ func _header(p: VBoxContainer, text: String) -> void:
 
 func _page_main() -> Control:
 	var p := _page()
-	p.add_child(_button("Jugar", func() -> void: show_page("maps"), true))
+	p.add_child(_button("Jugar", func() -> void:
+		MainScript.test_mode = false
+		show_page("maps"), true))
+	# v0.4d · Modo de prueba: inmortal, Brasas infinitas y panel para saltar rondas.
+	p.add_child(_button("Modo de prueba", func() -> void:
+		MainScript.test_mode = true
+		show_page("maps")))
 	p.add_child(_button("Opciones", func() -> void: show_page("options")))
 	p.add_child(_button("Controles", func() -> void: show_page("controls")))
 	if not Settings.is_mobile():

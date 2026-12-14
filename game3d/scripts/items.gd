@@ -19,7 +19,7 @@ const CRIT_MULT := 2.0
 static func crit_chance(rarity: int) -> float:
 	return CRIT_BASE + CRIT_PER_RARITY * rarity
 
-const AMMO_NAMES := {"ligera": "Ligera", "media": "Media", "cartuchos": "Cartuchos"}
+const AMMO_NAMES := {"ligera": "Ligera", "media": "Media", "cartuchos": "Cartuchos", "energia": "Energía"}
 const AMMO_MAX := 999
 
 ## "infinite": la reserva no se gasta (pistola inicial).
@@ -72,7 +72,17 @@ const WEAPONS := {
 		"rate": 0.9, "spread": 1.5, "range": 30.0, "reload": 3.2, "sound": "shotgun",
 		"auto": false, "kick": 0.3, "size": Vector3(0.2, 0.22, 0.7), "explode": 3.5,
 	},
+	"desintegrador": {
+		"name": "Desintegrador", "ammo": "energia", "mag": 20, "damage": 120.0, "pellets": 1,
+		"rate": 0.33, "spread": 0.6, "range": 45.0, "reload": 2.4, "sound": "zap",
+		"auto": false, "kick": 0.15, "size": Vector3(0.18, 0.24, 0.62), "explode": 3.0,
+		"tracer": Color(0.3, 1.0, 0.45),
+	},
 }
+
+## v0.4d · Arma final del Cofre del núcleo (todo abierto y con energía): proyectiles de energía que estallan.
+const CORE_WEAPON := "desintegrador"
+const CORE_PRICE := 5000
 
 ## Armas de las micro secciones, de menor a mayor poder.
 const MICRO_WEAPONS := ["revolver", "auto_shotgun", "lmg", "sniper", "grenade"]
@@ -86,6 +96,15 @@ const MODS := {
 	"rate": {"name": "Cadencia", "desc": "+10 % de velocidad de disparo", "prices": [750, 1500, 2250]},
 	"dmg": {"name": "Calibre", "desc": "+10 % de daño", "prices": [750, 1500, 2250]},
 }
+## v0.4d · Mesa de armaduras (requiere energía): mejoras del personaje.
+const ARMOR := {
+	"vida": {"name": "Placas de vida", "desc": "+25 de vida máxima", "prices": [1000, 2000, 3000]},
+	"escudo": {"name": "Capa de escudo", "desc": "+25 de escudo máximo", "prices": [1000, 2000]},
+	"velocidad": {"name": "Servomotores", "desc": "+6 % de velocidad", "prices": [1000, 2000, 3000]},
+	"resistencia": {"name": "Blindaje", "desc": "−8 % de daño recibido", "prices": [1500, 3000, 4500]},
+	"regeneracion": {"name": "Nanorreparación", "desc": "+3 de vida por segundo tras 4 s sin daño", "prices": [3000]},
+}
+
 ## v0.4c2 · Munición especial (una por arma; comprar otra la reemplaza).
 const SPECIALS := {
 	"fuego": {"name": "Incendiaria", "desc": "quema 3 s (8 % del daño por segundo)", "price": 3000, "color": Color(1.0, 0.45, 0.1)},

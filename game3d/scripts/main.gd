@@ -3,6 +3,7 @@ extends Node3D
 ## v0.4a5: tres mapas (world.gd map_id): Bosque tenebroso, Aldea anegada y Minas de ceniza.
 ## v0.4a7: dificultad (Fácil, Normal, Extremo), botín que caduca a las 2 rondas y fango de la Madre.
 ## v0.4c: mesa de armero, munición especial, aliados (tras cada jefe y en la baliza, tope 5).
+## v0.4d: energía en los 3 mapas, cercas eléctricas, Cofre del núcleo, mesa de armaduras y modo de prueba.
 
 const WorldScript := preload("res://scripts/world.gd")
 const PlayerScript := preload("res://scripts/player.gd")
@@ -64,7 +65,10 @@ const BEACON_PRICE := 4000
 const BEACON_STEP := 1000
 var allies: Array = []
 var beacon_bought := 0
-var _shop := ""             # tienda abierta: "armory" | "bench" | ""
+var _shop := ""             # tienda abierta: "armory" | "bench" | "armor" | "test" | ""
+## Modo de prueba (se elige en el menú): inmortal, Brasas infinitas y panel para saltar rondas.
+static var test_mode := false
+const TEST_MONEY := 999999
 var mud_spots: Array = []   # [posición, radio, segundos restantes, nodo] · fango de la Madre del pantano
 
 
@@ -136,6 +140,8 @@ func _ready() -> void:
 	hud.banner(["El bosque arde. Sobreviva a las hordas.", "La aldea se hunde. El agua frena a todos.",
 		"Mina a oscuras. Encienda el generador."][WorldScript.map_id] + "\nDificultad: %s" % diff["name"], 4.0)
 	hud.toast("Gane Brasas con cada impacto y baja. Abra zonas y compre armas con E.")
+	if test_mode:
+		hud.banner("MODO DE PRUEBA · F1 o PRUEBA abre el panel", 4.0)
 
 
 # ------------------------------------------------------------------ entrada
@@ -167,6 +173,7 @@ func _setup_input() -> void:
 	_add_action("restart", [KEY_ENTER, KEY_KP_ENTER])
 	_add_action("skip_rest", [KEY_BACKSPACE])
 	_add_action("quit", [KEY_Q])
+	_add_action("test_menu", [KEY_F1])
 	# Con controles táctiles el disparo va en la palanca derecha (el toque no debe disparar).
 	_add_action("fire", [], 0 if Settings.touch_controls() else MOUSE_BUTTON_LEFT)
 	for i in 5:
@@ -181,6 +188,12 @@ func _unhandled_input(event: InputEvent) -> void:
 	if game_over:
 		if event.is_action_pressed("restart"):
 			_restart()
+		return
+	if test_mode and event.is_action_pressed("test_menu"):
+		if _shop == "test":
+			close_shop()
+		elif _shop == "" and not get_tree().paused:
+			open_shop("test")
 		return
 	if _shop != "" and event.is_action_pressed("pause"):
 		close_shop()
@@ -230,8 +243,49 @@ func try_buy(b: Dictionary) -> void:
 	if b["type"] == "search":
 		player.start_search(b)
 		return
+	if b.get("power", false) and not world.powered:
+		Sfx.play("empty", null, -2.0, 0.0)
+		hud.toast("Sin energía: encienda el generador (%s)" % world.generator_zone_name)
+		return
 	if b["type"] == "armory":
 		open_shop("armory")
+		return
+	if b["type"] == "armor":
+		open_shop("armor")
+		return
+	if b["type"] == "fence":
+		var f: Dictionary = world.fence_state(b["fence"])
+		if f["on"] > 0.0 or f["cd"] > 0.0:
+			hud.toast("La cerca no está lista")
+			return
+		if money < price:
+			_no_money(price)
+			return
+		money -= price
+		hud.money_pop(-price)
+		world.fence_on(b["fence"])
+		hud.toast("Cerca eléctrica encendida %d s" % int(world.FENCE_ON))
+		return
+	if b["type"] == "core_box":
+		if not world.all_open():
+			hud.toast("Abra todas las zonas primero (%d/%d)" % [world.open_count(), world.zone_open.size()])
+			return
+		var owned: int = player.has_weapon(Items.CORE_WEAPON)
+		var cprice: int = price / 2 if owned >= 0 else price
+		if money < cprice:
+			_no_money(cprice)
+			return
+		money -= cprice
+		hud.money_pop(-cprice)
+		if owned >= 0:
+			player.refill_weapon(owned)
+			hud.toast("Energía del Desintegrador recargada")
+		else:
+			player.give_weapon(Items.CORE_WEAPON)
+			player.slots[player.selected]["rarity"] = 4
+			player._refresh_gun()
+			hud.banner("¡DESINTEGRADOR!", 2.5)
+		Sfx.play("zap", null, 4.0, 0.0)
 		return
 	if b["type"] == "bench":
 		open_shop("bench")
@@ -270,7 +324,7 @@ func try_buy(b: Dictionary) -> void:
 		return
 	if b.get("power", false) and not world.powered:
 		Sfx.play("empty", null, -2.0, 0.0)
-		hud.toast("Sin energía: encienda el generador (Sala del generador)")
+		hud.toast("Sin energía: encienda el generador (%s)" % world.generator_zone_name)
 		return
 	if b["type"] == "bridge":
 		if world.bridge_cut(b["bridge"]):
@@ -293,7 +347,7 @@ func try_buy(b: Dictionary) -> void:
 		hud.money_pop(-price)
 		world.power_on()
 		Sfx.play("door", b["pos"], 2.0, 0.0)
-		hud.banner("Generador encendido: hay luz, curación y munición", 3.0)
+		hud.banner("Generador encendido: hay energía en todo el mapa", 3.0)
 		return
 	if b["type"] == "heal" and player.health >= player.max_health:
 		hud.toast("Su salud ya está al máximo")
@@ -383,8 +437,25 @@ func buy_label(b: Dictionary) -> String:
 	var used: bool = b.has("used") and b["used"] == wave
 	if b["type"] == "generator":
 		return "[E] Encender el generador · %d Brasas" % b["price"]
+	if b.get("power", false) and not world.powered and b["type"] != "generator":
+		return "Sin energía · encienda el generador (%s)" % world.generator_zone_name
 	if b["type"] == "armory":
 		return "[E] Mesa de armero: mejorar el arma en la mano"
+	if b["type"] == "armor":
+		return "[E] Mesa de armaduras: mejoras del personaje"
+	if b["type"] == "fence":
+		var f: Dictionary = world.fence_state(b["fence"])
+		if f["on"] > 0.0:
+			return "Cerca eléctrica encendida (%d s)" % ceili(f["on"])
+		if f["cd"] > 0.0:
+			return "Cerca eléctrica recargando (%d s)" % ceili(f["cd"])
+		return "[E] Encender la cerca eléctrica %d s · %d Brasas" % [int(world.FENCE_ON), b["price"]]
+	if b["type"] == "core_box":
+		if not world.all_open():
+			return "Cofre del núcleo · abra todas las zonas (%d/%d)" % [world.open_count(), world.zone_open.size()]
+		if player.has_weapon(Items.CORE_WEAPON) >= 0:
+			return "[E] Recargar el Desintegrador · %d Brasas" % (int(b["price"]) / 2)
+		return "[E] Cofre del núcleo: Desintegrador · %d Brasas" % b["price"]
 	if b["type"] == "bench":
 		return "[E] Munición especial para el arma en la mano"
 	if b["type"] == "beacon":
@@ -421,6 +492,8 @@ func buy_label(b: Dictionary) -> String:
 
 # ------------------------------------------------------------------ ciclo
 func _process(delta: float) -> void:
+	if test_mode:
+		money = TEST_MONEY
 	if get_tree().paused:
 		return
 	_update_camera(delta)
@@ -783,7 +856,87 @@ func refresh_shop() -> void:
 				var cur: bool = it.get("special", "") == k
 				rows.append({"text": "%s\n%s" % [sp["name"], sp["desc"]], "button": "Cargada" if cur else ("%d Brasas" % sp["price"]),
 					"enabled": not cur and money >= int(sp["price"]), "cb": buy_special.bind(k), "color": sp["color"]})
+	if _shop == "armor":
+		title = "Mesa de armaduras"
+		sub = "Vida %d · escudo %d" % [int(player.max_health), int(player.max_shield)]
+		rows.clear()
+		for k in Items.ARMOR:
+			var ad: Dictionary = Items.ARMOR[k]
+			var alv: int = player.armor_level(k)
+			var amx: int = (ad["prices"] as Array).size()
+			var ap: int = ad["prices"][alv] if alv < amx else 0
+			rows.append({"text": "%s · %d/%d\n%s" % [ad["name"], alv, amx, ad["desc"]], "button": ("%d Brasas" % ap) if alv < amx else "Máximo",
+				"enabled": alv < amx and money >= ap, "cb": buy_armor.bind(k)})
+	if _shop == "test":
+		hud.show_shop("Modo de prueba", "Inmortal · Brasas infinitas · F1 o PRUEBA abre este panel", _test_rows(), true)
+		return
 	hud.show_shop(title, sub + "   ·   Brasas: %d" % money, rows)
+
+
+func buy_armor(key: String) -> void:
+	var alv: int = player.armor_level(key)
+	var prices: Array = Items.ARMOR[key]["prices"]
+	if alv >= prices.size() or money < int(prices[alv]):
+		return
+	money -= int(prices[alv])
+	hud.money_pop(-int(prices[alv]))
+	player.add_armor(key)
+	Sfx.play("shield", null, -2.0, 0.0)
+	refresh_shop()
+
+
+# ------------------------------------------------------------------ modo de prueba (v0.4d)
+func _test_rows() -> Array:
+	var r: Array = []
+	var acts := [
+		["Saltar esta ronda", func() -> void: _test_skip(0)],
+		["Avanzar 5 rondas", func() -> void: _test_skip(5)],
+		["Ir a la ronda del jefe", func() -> void: _test_skip(maxi(9 - wave, 0))],
+		["Aparecer jefe aquí", _test_boss],
+		["Abrir todas las zonas", func() -> void:
+			for k in world.ZONES.size():
+				world.open_zone(k)],
+		["Encender la energía", func() -> void: world.power_on()],
+		["Llamar un aliado", func() -> void: spawn_ally("", player.global_position + Vector3(1.5, 0, 1.5))],
+		["Munición llena", func() -> void:
+			for k in player.ammo:
+				player.ammo[k] = Items.AMMO_MAX
+			player.refill_all()],
+		["Dar el Desintegrador", func() -> void:
+			player.give_weapon(Items.CORE_WEAPON)
+			player.ammo["energia"] = Items.AMMO_MAX],
+		["Matar a las criaturas", func() -> void:
+			for e in get_tree().get_nodes_in_group("enemies"):
+				e.take_damage(1e9, e.global_position)],
+	]
+	for a in acts:
+		r.append({"text": "", "button": a[0], "enabled": true, "cb": (func(cb: Callable) -> void:
+			cb.call()
+			Sfx.play("buy", null, -4.0, 0.0)
+			hud.toast(a[0])).bind(a[1])})
+	return r
+
+
+## Termina la ronda actual (y salta `extra` rondas más): la siguiente empieza en 1 s.
+func _test_skip(extra: int) -> void:
+	to_spawn = 0
+	for e in get_tree().get_nodes_in_group("enemies"):
+		e.queue_free()
+	boss = null
+	wave += extra
+	intermission = 1.0
+	close_shop()
+
+
+func _test_boss() -> void:
+	var bk: String = BOSSES[world.map_id]
+	if bk == "":
+		bk = "madre"
+	var a := randf() * TAU
+	boss = _make_enemy(bk, player.global_position + Vector3(cos(a), 0, sin(a)) * 12.0)
+	if not world.passable(world.cell_of(boss.global_position)):
+		boss.global_position = _spawn_pos()
+	close_shop()
 
 
 func buy_mod(key: String) -> void:

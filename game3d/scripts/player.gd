@@ -24,7 +24,10 @@ var dead := false
 
 var slots: Array = []                    # 5 diccionarios (vacío = {})
 var selected := 0
-var ammo := {"ligera": 60, "media": 30, "cartuchos": 8}
+var ammo := {"ligera": 60, "media": 30, "cartuchos": 8, "energia": 0}
+## v0.4d · Mejoras de la mesa de armaduras: clave de Items.ARMOR -> nivel.
+var armor := {}
+var _since_hurt := 99.0
 
 var reloading := false
 var reload_t := 0.0
@@ -269,6 +272,7 @@ func _physics_process(delta: float) -> void:
 	if input.length() > 1.0:
 		input = input.normalized()
 	var spd := SPRINT if Input.is_action_pressed("sprint") and not using else SPEED
+	spd *= 1.0 + 0.06 * armor_level("velocidad")
 	if using:
 		spd *= 0.45
 	if main != null and main.world != null:
@@ -301,6 +305,7 @@ func _physics_process(delta: float) -> void:
 		_model.rotation.y = lerp_angle(_model.rotation.y, atan2(-look.x, -look.z), delta * 18.0)
 
 	_update_reload(delta)
+	_update_regen(delta)
 	_update_use(delta)
 	_update_search(delta)
 	_update_fire()
@@ -482,7 +487,7 @@ func _shoot(it: Dictionary, w: Dictionary) -> void:
 				break
 		if blast > 0.0:
 			_explode_at(end - d * 0.3, dmg, blast, crit, hit_enemies, special)
-		_tracer(origin, end)
+		_tracer(origin, end, w.get("tracer", Color(1.0, 0.7, 0.3)))
 	if crit_hit:
 		Sfx.play("crit", null, -3.0, 0.05)
 	# Brasas: +10 por disparo que impacta sin matar (una vez por criatura); la baja paga aparte.
@@ -560,7 +565,7 @@ func _update_laser() -> void:
 	_laser.global_transform = Transform3D(Basis.looking_at(d, Vector3.UP) * Basis.from_scale(Vector3(1, 1, ln)), a + d * ln * 0.5)
 
 
-func _tracer(a: Vector3, b: Vector3) -> void:
+func _tracer(a: Vector3, b: Vector3, col: Color = Color(1.0, 0.7, 0.3)) -> void:
 	var seg := a.distance_to(b)
 	if seg < 0.1:
 		return
@@ -568,7 +573,7 @@ func _tracer(a: Vector3, b: Vector3) -> void:
 	var bm := BoxMesh.new()
 	bm.size = Vector3(0.03, 0.03, seg)
 	mi.mesh = bm
-	mi.material_override = Mats.flat("tracer", Color(1, 0.8, 0.4), 0.5, 0.0, Color(1.0, 0.7, 0.3), 6.0)
+	mi.material_override = Mats.flat("tracer_%s" % col.to_html(false), col.lightened(0.2), 0.5, 0.0, col, 6.0)
 	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	get_parent().add_child(mi)
 	mi.global_position = (a + b) * 0.5
@@ -808,12 +813,39 @@ func _spawn_drop(it: Dictionary) -> void:
 		pk.born = maxi(main.wave, 1)
 
 
+# ------------------------------------------------------------------ armadura (v0.4d)
+func armor_level(key: String) -> int:
+	return int(armor.get(key, 0))
+
+
+## Sube una mejora de armadura y aplica su efecto (vida y escudo máximos al momento).
+func add_armor(key: String) -> void:
+	armor[key] = armor_level(key) + 1
+	match key:
+		"vida":
+			max_health += 25.0
+			health += 25.0
+		"escudo":
+			max_shield += 25.0
+
+
+func _update_regen(delta: float) -> void:
+	_since_hurt += delta
+	if armor_level("regeneracion") > 0 and _since_hurt > 4.0 and health < max_health:
+		health = minf(health + 3.0 * delta, max_health)
+
+
 # ------------------------------------------------------------------ daño
 func take_damage(amount: float, from: Vector3) -> void:
 	if dead:
 		return
+	_since_hurt = 0.0
+	if main != null and main.test_mode:
+		hurt.emit(0.0)   # modo de prueba: inmortal
+		return
 	if main != null:
 		amount *= main.diff_value("dmg")
+	amount *= pow(0.92, armor_level("resistencia"))
 	var rest := amount
 	if shield > 0.0:
 		var absorbed := minf(shield, rest)

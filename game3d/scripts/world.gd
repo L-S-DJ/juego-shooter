@@ -218,6 +218,7 @@ func build() -> void:
 	_decorate()
 	_decorate_micro()
 	_armory_place()
+	_power_setup()
 	if map_id == 2:
 		_rock_walls()
 		_pit()
@@ -278,7 +279,7 @@ func _select_map() -> void:
 	zone_open.clear()
 	for k in ZONES.size():
 		zone_open.append(k == 0)
-	powered = map_id != 2
+	powered = false   # v0.4d: los tres mapas empiezan sin energía
 	_tune_materials()
 
 
@@ -406,6 +407,279 @@ func _decorate_micro() -> void:
 		_lamp(r, Vector3(0, 3.0, 0), 1.6, 9.0)
 
 
+# ------------------------------------------------------------------ v0.4d · energía, cercas, cofre y armaduras
+## Zona del generador en cada mapa (el del mapa 3 ya existía en la Sala del generador).
+const GEN_ZONE := [2, 2, 2]
+const FENCE_PRICE := 750
+const FENCE_ON := 25.0
+const FENCE_CD := 30.0
+var generator_zone_name := ""
+var fences: Array[Dictionary] = []
+var _fence_tick := 0.0
+
+
+## Hueco libre en el claro de la zona `z` (anillos alrededor del centro). Vector3.INF si no hay.
+func _free_spot(z: int, r_need: float, rings: Array = [0.5, 0.65, 0.35, 0.2], phase: float = 0.4) -> Vector3:
+	for cl in clearings:
+		if int(cl[2]) != z:
+			continue
+		var c: Vector2 = cl[0]
+		var r: float = cl[1]
+		for ring in rings:
+			for i in 16:
+				var a := TAU * float(i) / 16.0 + phase
+				var pos := Vector3(c.x + cos(a) * r * ring, 0, c.y + sin(a) * r * ring)
+				if (z != 0 or pos.length() > 6.0) and _free_at(pos, r_need):
+					return pos
+	return Vector3.INF
+
+
+func _zone_center(z: int) -> Vector3:
+	for cl in clearings:
+		if int(cl[2]) == z:
+			return Vector3((cl[0] as Vector2).x, 0, (cl[0] as Vector2).y)
+	return Vector3.ZERO
+
+
+## Pone generador (mapas 1 y 2), mesa de armaduras, Cofre del núcleo y cercas; marca qué necesita energía.
+func _power_setup() -> void:
+	var gz: int = GEN_ZONE[map_id]
+	generator_zone_name = ZONES[gz]["name"]
+	if map_id != 2:
+		var gp := _free_spot(gz, 2.8)
+		if gp != Vector3.INF:
+			_generator(gp, _face(gp, _zone_center(gz)))
+	var ap := _free_spot(gz, 2.2, [0.45, 0.6, 0.3], 2.0)
+	if ap != Vector3.INF:
+		_armor_table(ap, _face(ap, _zone_center(gz)))
+	var cp := _free_spot(0, 2.0, [0.6, 0.45, 0.75], 3.3)
+	if cp != Vector3.INF:
+		_core_box(cp, _face(cp, Vector3.ZERO))
+	_fences_build()
+	# Armas de pared fuera de la zona inicial: solo con energía (como en los modos zombis).
+	for b in buyables:
+		if b["type"] == "wall" and zone_of(b["pos"]) != 0:
+			b["power"] = true
+	_refresh_power_labels()
+
+
+## Carteles: «(requiere energía)» mientras el mapa esté apagado.
+func _refresh_power_labels() -> void:
+	for b in buyables:
+		if not b.get("power", false) or not b.has("label"):
+			continue
+		var l: Label3D = b["label"]
+		if not is_instance_valid(l):
+			continue
+		if not b.has("base_text"):
+			b["base_text"] = l.text
+		l.text = b["base_text"] if powered else (b["base_text"] + "\n(requiere energía)")
+		l.modulate = Color(1.0, 0.8, 0.45) if powered else Color(0.65, 0.6, 0.55)
+
+
+func _armor_table(pos: Vector3, rot_y: float) -> void:
+	var r := _root(pos, rot_y)
+	var metal := Mats.flat("armor_metal", Color(0.3, 0.32, 0.36), 0.4, 0.75)
+	_bx(r, Vector3(2.0, 0.14, 1.0), metal, Vector3(0, 0.95, 0))
+	_bx(r, Vector3(1.9, 0.85, 0.9), Mats.flat("armor_base", Color(0.1, 0.1, 0.12), 0.6, 0.4), Vector3(0, 0.45, 0))
+	# Maniquí con placas
+	_cy(r, 0.05, 0.05, 1.0, metal, Vector3(0, 1.5, -0.3))
+	_bx(r, Vector3(0.6, 0.7, 0.3), Mats.flat("armor_plate", Color(0.75, 0.77, 0.8), 0.3, 0.5, Color(0.3, 0.7, 1.0), 0.6), Vector3(0, 2.0, -0.3))
+	_bx(r, Vector3(0.3, 0.06, 0.05), Mats.flat("armor_glow", Color(0.1, 0.3, 0.5), 0.3, 0.0, Color(0.3, 0.8, 1.0), 3.0), Vector3(0, 2.1, -0.14))
+	_lamp(r, Vector3(0, 2.8, 0.2), 1.4, 6.0)
+	var lbl := _price_label("Mesa de armaduras\nmejoras del personaje")
+	r.add_child(lbl)
+	lbl.position = Vector3(0, 3.2, 0)
+	_solid(r, Vector3(2.0, 1.0, 1.0), Vector3(0, 0.5, 0))
+	_block_box(pos, Vector2(1.0, 0.6), rot_y)
+	var face := Vector3(sin(rot_y), 0, cos(rot_y))
+	buyables.append({"type": "armor", "pos": pos + face * 1.3, "price": 0, "power": true, "label": lbl})
+
+
+## Cofre del núcleo: el arma final. Requiere todas las zonas abiertas y energía.
+func _core_box(pos: Vector3, rot_y: float) -> void:
+	var r := _root(pos, rot_y)
+	var dark := Mats.flat("core_dark", Color(0.06, 0.06, 0.08), 0.4, 0.7)
+	var glow := Mats.flat("core_glow", Color(0.1, 0.4, 0.15), 0.3, 0.0, Color(0.3, 1.0, 0.45), 3.5)
+	_bx(r, Vector3(1.6, 0.8, 0.9), dark, Vector3(0, 0.4, 0))
+	_bx(r, Vector3(1.65, 0.12, 0.95), glow, Vector3(0, 0.82, 0))
+	_bx(r, Vector3(0.4, 0.4, 0.05), glow, Vector3(0, 0.45, 0.46))
+	var l := OmniLight3D.new()
+	l.light_color = Color(0.3, 1.0, 0.45)
+	l.light_energy = 1.6
+	l.omni_range = 5.0
+	r.add_child(l)
+	l.position = Vector3(0, 1.4, 0.6)
+	var lbl := _price_label("Cofre del núcleo · %d\nrequiere todo abierto y energía" % Items.CORE_PRICE)
+	r.add_child(lbl)
+	lbl.position = Vector3(0, 2.2, 0)
+	_solid(r, Vector3(1.6, 0.8, 0.9), Vector3(0, 0.4, 0))
+	_block(pos, 0.8)
+	var face := Vector3(sin(rot_y), 0, cos(rot_y))
+	buyables.append({"type": "core_box", "pos": pos + face * 1.2, "price": Items.CORE_PRICE, "label": lbl})
+
+
+## Todas las zonas compradas (incluidas las micro secciones).
+func all_open() -> bool:
+	for o in zone_open:
+		if not o:
+			return false
+	return true
+
+
+func open_count() -> int:
+	var n := 0
+	for o in zone_open:
+		if o:
+			n += 1
+	return n
+
+
+## Cercas eléctricas: 2 por mapa, en los senderos más largos (sin puentes ni puertas cerca).
+func _fences_build() -> void:
+	var base_paths := PATHS.size() - micro.size()
+	var cands: Array = []
+	for i in base_paths:
+		if map_id == 1 and (i == 4 or i == 5):
+			continue   # senderos con puente
+		var pts: Array = paths[i][2]
+		var ln := 0.0
+		for k in pts.size() - 1:
+			ln += (pts[k] as Vector2).distance_to(pts[k + 1])
+		cands.append([ln, i])
+	cands.sort_custom(func(a, b) -> bool: return a[0] > b[0])
+	for cnd in cands:
+		if fences.size() >= 2:
+			break
+		var i: int = cnd[1]
+		for frac in [0.4, 0.55, 0.3, 0.65]:
+			var pd := _path_point(i, frac)
+			var pos := Vector3(pd[0].x, 0, pd[0].y)
+			var ok := walk[cell_of(pos)] == 1 if cell_of(pos) >= 0 else false
+			for g in gate_points:
+				if pos.distance_to(g) < 7.0:
+					ok = false
+			for f in fences:
+				if pos.distance_to(f["pos"]) < 15.0:
+					ok = false
+			if ok:
+				_fence(pos, Vector3(pd[1].x, 0, pd[1].y), float(paths[i][1]) * 0.5)
+				break
+
+
+## Punto y dirección a una fracción del largo de un sendero.
+func _path_point(i: int, frac: float) -> Array:
+	var pts: Array = paths[i][2]
+	var total := 0.0
+	for k in pts.size() - 1:
+		total += (pts[k] as Vector2).distance_to(pts[k + 1])
+	var want := total * frac
+	for k in pts.size() - 1:
+		var a: Vector2 = pts[k]
+		var b: Vector2 = pts[k + 1]
+		var ln := a.distance_to(b)
+		if want <= ln:
+			var d := (b - a) / ln
+			return [a + d * want, d]
+		want -= ln
+	return [pts[pts.size() - 1], Vector2.RIGHT]
+
+
+func _fence(pos: Vector3, dir: Vector3, half_w: float) -> void:
+	var r := _root(pos, atan2(dir.x, dir.z))
+	var metal := Mats.flat("fence_metal", Color(0.22, 0.22, 0.24), 0.5, 0.6)
+	var wires: Array[MeshInstance3D] = []
+	for x in [-half_w - 0.3, half_w + 0.3]:
+		_cy(r, 0.12, 0.15, 2.6, metal, Vector3(x, 1.3, 0))
+		_solid(r, Vector3(0.35, 2.6, 0.35), Vector3(x, 1.3, 0))
+		_bx(r, Vector3(0.3, 0.4, 0.3), Mats.flat("fence_box", Color(0.5, 0.45, 0.1), 0.6, 0.3), Vector3(x, 2.5, 0))
+	for h in [0.5, 1.1, 1.7]:
+		var wmi := _bx(r, Vector3(half_w * 2.0 + 0.6, 0.04, 0.04), _fence_mat(false), Vector3(0, h, 0))
+		wmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		wires.append(wmi)
+	var l := OmniLight3D.new()
+	l.light_color = Color(0.4, 0.7, 1.0)
+	l.light_energy = 0.0
+	l.omni_range = half_w + 5.0
+	r.add_child(l)
+	l.position = Vector3(0, 1.4, 0)
+	var side := dir.cross(Vector3.UP).normalized()
+	var sw := pos + side * (half_w - 0.6) - dir * 1.6
+	var lbl := _price_label("Cerca eléctrica · %d" % FENCE_PRICE)
+	add_child(lbl)
+	lbl.position = sw + Vector3(0, 2.2, 0)
+	var sbx := _root(sw, atan2(dir.x, dir.z))
+	_bx(sbx, Vector3(0.4, 0.6, 0.2), Mats.flat("fence_switch", Color(0.15, 0.15, 0.15), 0.5, 0.4, Color(1.0, 0.3, 0.1), 1.5), Vector3(0, 1.2, 0))
+	var f := {"pos": pos, "dir": dir, "half": half_w, "on": 0.0, "cd": 0.0, "wires": wires, "light": l}
+	fences.append(f)
+	buyables.append({"type": "fence", "fence": fences.size() - 1, "pos": sw, "price": FENCE_PRICE, "power": true, "label": lbl})
+
+
+func _fence_mat(on: bool) -> Material:
+	if on:
+		return Mats.flat("wire_on", Color(0.5, 0.8, 1.0), 0.3, 0.0, Color(0.5, 0.85, 1.0), 6.0)
+	return Mats.flat("wire_off", Color(0.35, 0.35, 0.35), 0.5, 0.6)
+
+
+func fence_on(i: int) -> void:
+	var f: Dictionary = fences[i]
+	f["on"] = FENCE_ON
+	for w in f["wires"]:
+		(w as MeshInstance3D).material_override = _fence_mat(true)
+	Sfx.play("zap", f["pos"], 4.0, 0.0)
+
+
+## Daña a lo que cruce la cerca encendida: 150 por cada 0,25 s (jefes un 25 %); al jugador 8.
+func _update_fences(delta: float) -> void:
+	if fences.is_empty():
+		return
+	_fence_tick -= delta
+	var tick := _fence_tick <= 0.0
+	if tick:
+		_fence_tick = 0.25
+	for f in fences:
+		var l: OmniLight3D = f["light"]
+		if f["on"] > 0.0:
+			f["on"] = float(f["on"]) - delta
+			l.light_energy = 2.0 + randf() * 2.5
+			if f["on"] <= 0.0:
+				f["cd"] = FENCE_CD
+				l.light_energy = 0.0
+				for w in f["wires"]:
+					(w as MeshInstance3D).material_override = _fence_mat(false)
+			elif tick:
+				_fence_hit(f)
+		elif f["cd"] > 0.0:
+			f["cd"] = maxf(float(f["cd"]) - delta, 0.0)
+
+
+func _fence_hit(f: Dictionary) -> void:
+	var pos: Vector3 = f["pos"]
+	var dir: Vector3 = f["dir"]
+	var half: float = f["half"]
+	var side := dir.cross(Vector3.UP).normalized()
+	var any := false
+	for e in enemy_list():
+		if not is_instance_valid(e) or e.get("dead") != false:
+			continue
+		var off: Vector3 = (e as Node3D).global_position - pos
+		if absf(off.dot(dir)) < 1.3 and absf(off.dot(side)) < half + 0.4:
+			e.take_damage(150.0 * (0.25 if e.get("is_boss") == true else 1.0), pos)
+			Mats.burst(get_parent(), (e as Node3D).global_position + Vector3(0, 1.0, 0), Color(0.5, 0.85, 1.0), 8, 4.0, 0.12)
+			any = true
+	if flow_target != null and is_instance_valid(flow_target):
+		var po: Vector3 = flow_target.global_position - pos
+		if absf(po.dot(dir)) < 1.0 and absf(po.dot(side)) < half + 0.3:
+			flow_target.take_damage(8.0, pos)
+			any = true
+	if any:
+		Sfx.play("zap", pos, 0.0, 0.2)
+
+
+func fence_state(i: int) -> Dictionary:
+	return fences[i]
+
+
 ## v0.4c1 · Mesa de armero en el claro inicial: primer hueco libre en anillos alrededor del centro.
 func _armory_place() -> void:
 	var cl: Array = clearings[0]
@@ -466,7 +740,7 @@ func _special_bench(pos: Vector3, rot_y: float) -> void:
 	_solid(r, Vector3(1.4, 0.8, 0.7), Vector3(0, 0.4, 0))
 	_block(pos, 0.7)
 	var face := Vector3(sin(rot_y), 0, cos(rot_y))
-	buyables.append({"type": "bench", "pos": pos + face * 1.1, "price": 0})
+	buyables.append({"type": "bench", "pos": pos + face * 1.1, "price": 0, "power": true, "label": lbl})
 
 
 ## v0.4c4 · Baliza de refuerzo: compra un aliado (tope de 5).
@@ -490,7 +764,7 @@ aliado")
 	lbl.position = Vector3(0, 3.2, 0)
 	_solid(r, Vector3(0.8, 2.4, 0.8), Vector3(0, 1.2, 0))
 	_block(pos, 0.5)
-	buyables.append({"type": "beacon", "pos": pos + Vector3(1.1, 0, 0), "price": 0})
+	buyables.append({"type": "beacon", "pos": pos + Vector3(1.1, 0, 0), "price": 0, "power": true, "label": lbl})
 
 
 ## Colores de los materiales compartidos según el mapa (Mats guarda un único material por tipo).
@@ -523,6 +797,7 @@ func _tune_materials() -> void:
 
 func _process(delta: float) -> void:
 	_t += delta
+	_update_fences(delta)
 	for i in fire_lights.size():
 		var l := fire_lights[i]
 		var n := _flicker.get_noise_2d(_t * 3.0, float(i) * 17.0)
@@ -1966,7 +2241,7 @@ func _weapon_board(pos: Vector3, rot_y: float, weapon: String, price: int, with_
 	r.add_child(lbl)
 	lbl.position = Vector3(0, 2.4, 0.1)
 	var face := Vector3(sin(rot_y), 0, cos(rot_y))
-	buyables.append({"type": "wall", "weapon": weapon, "pos": pos + face * 0.9, "price": price})
+	buyables.append({"type": "wall", "weapon": weapon, "pos": pos + face * 0.9, "price": price, "label": lbl})
 
 
 func _ammo_crate(pos: Vector3, rot_y: float) -> void:
@@ -3102,7 +3377,7 @@ func _bulb_mat(on: bool) -> Material:
 
 func _set_power(on: bool) -> void:
 	powered = on
-	if _env != null:
+	if _env != null and map_id == 2:
 		_env.ambient_light_energy = (3.0 if on else 2.5) * (1.0 if Settings.high_quality() else 1.15)
 	for l in _power_lights:
 		l.visible = on
@@ -3115,6 +3390,7 @@ func power_on() -> void:
 	if powered:
 		return
 	_set_power(true)
+	_refresh_power_labels()
 	var keep: Array[Dictionary] = []
 	for b in buyables:
 		if b["type"] == "generator":
@@ -3177,7 +3453,7 @@ func _generator(pos: Vector3, rot_y: float) -> void:
 	l.omni_range = 6.0
 	r.add_child(l)
 	l.position = Vector3(0, 2.2, 0.8)
-	var lbl := _price_label("Generador · 1000\nLuz, curación y munición")
+	var lbl := _price_label("Generador · 1000\nda energía al mapa")
 	r.add_child(lbl)
 	lbl.position = Vector3(0, 3.2, 0)
 	r.set_meta("label", lbl)
