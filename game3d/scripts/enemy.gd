@@ -2,6 +2,7 @@ extends CharacterBody3D
 ## Criatura. Tipos: hueco (básico), brasa (rápido), coloso (tanque).
 ## v0.4a6: ahogado (mapa 2, el agua no lo frena), carbonero (mapa 3, explota al llegar) y jefes:
 ## madre (mapa 2, invoca ahogados) y capataz (mapa 3, embiste).
+## v0.4a7: la Madre lanza fango (daña y frena) y el Capataz da un pisotón de ceniza en área.
 
 signal died(enemy: Node3D)
 
@@ -49,6 +50,9 @@ var _charge_t := 0.0                    # capataz: embestida en curso
 var _windup_t := 0.0                    # capataz: aviso antes de embestir
 var _charge_dir := Vector3.ZERO
 var _charge_hit := false
+var _mud_t := 3.0                       # madre: próximo lanzamiento de fango
+var _slam_t := 3.0                      # capataz: próximo pisotón
+var _slam_wind := 0.0                   # capataz: aviso del pisotón
 
 var _cd := 0.0
 var _t := 0.0
@@ -380,7 +384,38 @@ func _special(delta: float, to: Vector3, dist: float) -> bool:
 				Sfx.play("wave_start", global_position, -4.0, 0.1)
 				Mats.burst(get_parent(), global_position + Vector3(0, 1.5, 0), Color(0.3, 1.0, 0.85), 30, 5.0, 0.25)
 				main.summon_near(global_position, "ahogado", 3)
+		_mud_t -= delta
+		if _mud_t <= 0.0 and dist > 3.0 and dist < 22.0 and main != null and main.has_method("throw_mud"):
+			_mud_t = 3.2
+			# Tres bolas: una donde estará el jugador y dos a los lados.
+			var lead: Vector3 = target.global_position + Vector3(target.velocity.x, 0, target.velocity.z) * 0.8
+			var side := (to / maxf(dist, 0.01)).cross(Vector3.UP)
+			main.throw_mud(global_position, lead)
+			main.throw_mud(global_position, lead + side * 3.5)
+			main.throw_mud(global_position, lead - side * 3.5)
+			Sfx.play("growl", global_position, 2.0, 0.2)
+			var tw := create_tween()
+			tw.tween_property(_arm_r, "rotation:x", -2.6, 0.15)
+			tw.tween_property(_arm_r, "rotation:x", -0.6, 0.2)
 	elif kind == "capataz":
+		if _slam_wind > 0.0:
+			_slam_wind -= delta
+			_flash = 0.8
+			velocity.x = 0.0
+			velocity.z = 0.0
+			move_and_slide()
+			_arm_l.rotation.x = -2.8
+			_arm_r.rotation.x = -2.8
+			if _slam_wind <= 0.0:
+				_slam()
+			return true
+		_slam_t -= delta
+		if _slam_t <= 0.0 and dist < 5.0 and _windup_t <= 0.0 and _charge_t <= 0.0:
+			_slam_t = 5.0
+			_slam_wind = 0.7
+			Sfx.play("growl", global_position, 5.0, 0.0)
+			_slam_ring(0.7)
+			return true
 		if _windup_t > 0.0:
 			_windup_t -= delta
 			_flash = 0.6
@@ -411,6 +446,39 @@ func _special(delta: float, to: Vector3, dist: float) -> bool:
 			Sfx.play("growl", global_position, 4.0, 0.0)
 			return true
 	return false
+
+
+## Capataz: pisotón de ceniza; daña a menos de 5,5 m.
+func _slam() -> void:
+	var pos := global_position
+	Sfx.play("door", pos, 4.0, 0.1)
+	Mats.burst(get_parent(), pos + Vector3(0, 0.4, 0), Color(1.0, 0.45, 0.1), 50, 10.0, 0.3)
+	Mats.burst(get_parent(), pos + Vector3(0, 0.4, 0), Color(0.2, 0.17, 0.15), 30, 6.0, 0.5, false)
+	if target != null and is_instance_valid(target) and target.global_position.distance_to(pos) < 5.5:
+		target.take_damage(22.0, pos)
+
+
+## Anillo en el suelo que marca el área del pisotón durante el aviso.
+func _slam_ring(dur: float) -> void:
+	var mi := MeshInstance3D.new()
+	var cm := CylinderMesh.new()
+	cm.top_radius = 5.5
+	cm.bottom_radius = 5.5
+	cm.height = 0.03
+	cm.radial_segments = 28
+	mi.mesh = cm
+	var m := StandardMaterial3D.new()
+	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	m.albedo_color = Color(1.0, 0.35, 0.05, 0.28)
+	mi.material_override = m
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	get_parent().add_child(mi)
+	mi.global_position = Vector3(global_position.x, 0.06, global_position.z)
+	mi.scale = Vector3(0.2, 1, 0.2)
+	var tw := mi.create_tween()
+	tw.tween_property(mi, "scale", Vector3.ONE, dur)
+	tw.tween_callback(mi.queue_free)
 
 
 ## Carbonero: estalla y daña al jugador a menos de 3,2 m (no a través de muros).

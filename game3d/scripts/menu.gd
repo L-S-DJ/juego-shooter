@@ -7,9 +7,9 @@ extends Control
 const Settings := preload("res://scripts/settings.gd")
 const WorldScript := preload("res://scripts/world.gd")
 const GAME_SCENE := "res://scenes/main.tscn"
-const VERSION := "v0.4a6 · prototipo"
-const CONTROLS := "WASD · mover\nShift · correr\nRatón · apuntar\nClic izquierdo · disparar o usar\nR · recargar\n1-5 o rueda · elegir ranura\nE · recoger, comprar o abrir zonas\nG · soltar · Tab · inventario\nRetroceso · saltar el descanso\nEsc · pausa"
-const CONTROLS_TOUCH := "Palanca izquierda · moverse (al fondo, correr)\nPalanca derecha · apuntar y disparar\nAyuda de puntería: fija la criatura más cercana\nDisparo automático: sin tocar, dispara a lo que esté cerca\nE · recoger, comprar o abrir zonas\nR · recargar · ARMA · cambiar de arma\nII · pausa"
+const VERSION := "v0.4a7 · prototipo"
+const CONTROLS := "WASD · mover\nShift · correr\nRatón · apuntar\nClic izquierdo · disparar o usar\nR · recargar\n1-5 o rueda · elegir ranura\nE · recoger, comprar o abrir zonas\nG · tirar el objeto de la ranura · Tab · inventario\nRetroceso · saltar el descanso\nEsc · pausa"
+const CONTROLS_TOUCH := "Palanca izquierda · moverse (al fondo, correr)\nPalanca derecha · apuntar y disparar\nDisparo automático: solo mientras se mueve\ncon la palanca izquierda (se puede apagar)\nE · recoger, comprar · R · recargar\nToque una ranura para elegirla · TIRAR · soltarla\nARMA · siguiente ranura · II · pausa"
 
 ## Mapas del modo supervivencia (el índice es world.gd map_id).
 const MAPS := [
@@ -17,6 +17,8 @@ const MAPS := [
 	{"name": "Aldea anegada", "desc": "Agua que frena, puentes que se cortan, ahogados y La Madre del pantano (ronda 10).", "color": Color(0.4, 0.7, 1.0)},
 	{"name": "Minas de ceniza", "desc": "Túneles, carboneros que estallan, generador de luz y El Capataz de ceniza (ronda 10).", "color": Color(1.0, 0.35, 0.15)},
 ]
+
+const DIFF_IDS := ["facil", "normal", "extremo"]
 
 var _pages: Dictionary = {}
 var _card: PanelContainer
@@ -184,7 +186,23 @@ func _page_main() -> Control:
 
 func _page_maps() -> Control:
 	var p := _page(640.0)
-	_header(p, "Elija un mapa")
+	var hr := HBoxContainer.new()
+	hr.add_theme_constant_override("separation", 12)
+	p.add_child(hr)
+	var h := _label(34, Color(1.0, 0.8, 0.55))
+	h.text = "Elija un mapa"
+	h.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	hr.add_child(h)
+	# Dificultad (v0.4a7)
+	var dif := OptionButton.new()
+	for t in ["Dificultad: Fácil", "Dificultad: Normal", "Dificultad: Extremo"]:
+		dif.add_item(t)
+	dif.selected = maxi(DIFF_IDS.find(String(Settings.value("dificultad"))), 0)
+	dif.custom_minimum_size = Vector2(250, 52)
+	dif.add_theme_font_size_override("font_size", 22)
+	dif.tooltip_text = "Fácil: criaturas con menos vida y daño · Extremo: más vida, daño, número y velocidad"
+	dif.item_selected.connect(func(i: int) -> void: Settings.set_value("dificultad", DIFF_IDS[i]))
+	hr.add_child(dif)
 	for i in MAPS.size():
 		p.add_child(_map_card(i))
 	p.add_child(_button("Volver", func() -> void: show_page("main")))
@@ -227,17 +245,8 @@ func _page_options() -> Control:
 	var p := _page(560.0)
 	_header(p, "Opciones")
 
-	var vl := _label(22, Color.WHITE)
-	vl.text = "Volumen general"
-	p.add_child(vl)
-	var vol := HSlider.new()
-	vol.min_value = 0.0
-	vol.max_value = 1.0
-	vol.step = 0.05
-	vol.value = float(Settings.value("volumen"))
-	vol.custom_minimum_size = Vector2(400, 40)
-	vol.value_changed.connect(func(v: float) -> void: Settings.set_value("volumen", v))
-	p.add_child(vol)
+	p.add_child(_slider_row("Volumen", "volumen", 0.0, 1.0))
+	p.add_child(_slider_row("Brillo", "brillo", 0.6, 1.8))
 
 	var ql := _label(22, Color.WHITE)
 	ql.text = "Calidad gráfica"
@@ -251,7 +260,7 @@ func _page_options() -> Control:
 	q.item_selected.connect(func(i: int) -> void: Settings.set_value("calidad", "alta" if i == 0 else "baja"))
 	p.add_child(q)
 
-	var af := _check("Disparo automático (controles táctiles)", bool(Settings.value("auto_disparo")))
+	var af := _check("Disparo automático al moverse (táctil)", bool(Settings.value("auto_disparo")))
 	af.toggled.connect(func(on: bool) -> void: Settings.set_value("auto_disparo", on))
 	p.add_child(af)
 
@@ -299,6 +308,27 @@ func _flat(c: Color, border: Color, bw: int) -> StyleBoxFlat:
 	s.set_corner_radius_all(10)
 	s.set_content_margin_all(12)
 	return s
+
+
+## Fila «nombre | deslizador» (ocupa una sola línea para que la página quepa en el teléfono).
+func _slider_row(text: String, key: String, lo: float, hi: float) -> HBoxContainer:
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 14)
+	var l := _label(22, Color.WHITE)
+	l.text = text
+	l.custom_minimum_size = Vector2(120, 0)
+	row.add_child(l)
+	var sl := HSlider.new()
+	sl.min_value = lo
+	sl.max_value = hi
+	sl.step = 0.05
+	sl.value = float(Settings.value(key))
+	sl.custom_minimum_size = Vector2(260, 44)
+	sl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	sl.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	sl.value_changed.connect(func(v: float) -> void: Settings.set_value(key, v))
+	row.add_child(sl)
+	return row
 
 
 func _check(text: String, on: bool) -> CheckBox:

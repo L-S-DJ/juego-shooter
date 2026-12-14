@@ -6,6 +6,9 @@ const Mats := preload("res://scripts/materials.gd")
 const Items := preload("res://scripts/items.gd")
 
 var item: Dictionary = {}
+## Ronda en la que apareció (v0.4a7): main.gd lo retira dos rondas después.
+var born := 1
+var expiring := false            # última ronda: parpadea
 var _visual: Node3D
 var _t := 0.0
 
@@ -108,3 +111,13 @@ func _process(delta: float) -> void:
 	_t += delta
 	_visual.position.y = 0.55 + sin(_t * 2.2) * 0.12
 	_visual.rotation.y += delta * 1.2
+	if expiring:
+		_visual.visible = fmod(_t, 0.8) < 0.55
+
+
+## Se desvanece y desaparece (botín viejo).
+func vanish() -> void:
+	remove_from_group("pickups")
+	var tw := create_tween()
+	tw.tween_property(self, "scale", Vector3.ONE * 0.01, 0.4)
+	tw.tween_callback(queue_free)

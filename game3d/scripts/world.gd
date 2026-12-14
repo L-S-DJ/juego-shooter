@@ -20,6 +20,16 @@ const FLOW_EVERY := 0.2
 const POND_POS := Vector3(40, 0, 2) * S
 const POND_R := 6.5 * S
 const FOREST_CHUNK := 35.0            # bloques del bosque (cada uno se recorta si no se ve)
+## v0.4a7: senderos (pasillos) más anchos en los tres mapas.
+const PATH_WIDEN := 1.4
+## v0.4a7: micro secciones. Una por claro comprable, unida a él por un pasillo corto con puerta.
+## Precio de la puerta de MICRO_PRICE_MIN a MICRO_PRICE_MAX, según lo cara que sea la zona de al lado.
+const MICRO_R := 6.0                  # radio del claro (diseño)
+const MICRO_GAP := 9.0                # largo del pasillo entre los dos claros (diseño)
+const MICRO_PATH_W := 6.0             # ancho del pasillo (diseño, antes de PATH_WIDEN)
+const MICRO_PRICE_MIN := 2000
+const MICRO_PRICE_MAX := 10000
+const MICRO_LIMIT := 52.0             # el centro no pasa de aquí (el borde del mapa está en 60)
 
 ## Mapa elegido en el menú (0 Bosque tenebroso, 1 Aldea anegada, 2 Minas de ceniza).
 static var map_id := 0
@@ -147,6 +157,10 @@ var _follow: Array[Node3D] = []       # lluvia y ceniza: siguen al jugador
 var _spinners: Array[Node3D] = []     # rueda del molino
 var _env: Environment
 var _bridge_list: Array[Dictionary] = []   # mapa 2: puentes que se pueden cortar
+var spawn_want: Array = []                 # puntos de aparición por zona
+## Micro secciones: {"zone", "center" (escalado), "dir" (del claro padre hacia ella), "weapon", "price"}
+var micro: Array[Dictionary] = []
+var _mr := MICRO_R                         # radio de la micro sección que se está probando
 
 var rng := RandomNumberGenerator.new()
 var fire_lights: Array[OmniLight3D] = []
@@ -201,6 +215,7 @@ func build() -> void:
 		1:
 			_waters()
 	_decorate()
+	_decorate_micro()
 	if map_id == 2:
 		_rock_walls()
 		_pit()
@@ -223,10 +238,8 @@ func build() -> void:
 	match map_id:
 		0:
 			_fireflies()
-		1:
-			_falling("rain")
 		2:
-			_falling("ash")
+			_falling("ash")   # mapa 2: sin lluvia desde v0.4a7 (más FPS)
 	_reachable_from_start()
 	_spawns()
 	_points()
@@ -253,12 +266,135 @@ func _select_map() -> void:
 			CLEARINGS = M3_CLEARINGS
 			PATHS = M3_PATHS
 			GATES = M3_GATES
-	ZONE_TINTS = MAP_TINTS[map_id]
+	ZONES = ZONES.duplicate(true)
+	CLEARINGS = CLEARINGS.duplicate(true)
+	PATHS = PATHS.duplicate(true)
+	GATES = GATES.duplicate(true)
+	ZONE_TINTS = (MAP_TINTS[map_id] as Array).duplicate()
+	spawn_want = (MAP_SPAWNS[map_id] as Array).duplicate()
+	_add_micro_zones()
 	zone_open.clear()
 	for k in ZONES.size():
 		zone_open.append(k == 0)
 	powered = map_id != 2
 	_tune_materials()
+
+
+## v0.4a7: busca, junto a cada claro comprable, un hueco en el bosque para una micro sección
+## (claro pequeño + pasillo + puerta). Trabaja en unidades de diseño, antes de escalar.
+func _add_micro_zones() -> void:
+	micro.clear()
+	var parents: Array = []
+	for cl in CLEARINGS:
+		if int(cl[2]) > 0:
+			parents.append(cl)
+	parents.sort_custom(func(a, b) -> bool: return int(ZONES[a[2]]["price"]) < int(ZONES[b[2]]["price"]))
+	for cl in parents:
+		var c: Vector2 = cl[0]
+		var r: float = cl[1]
+		var best_score := -INF
+		var best_center := Vector2.ZERO
+		var best_dir := Vector2.ZERO
+		var best_ok := false
+		var best_r := MICRO_R
+		# Claro de 6 (o 4,5 si no cabe) y pasillo de 9, 14 o 19 de diseño; se prefiere lo más grande y corto.
+		for mr in [MICRO_R, MICRO_R * 0.75]:
+			if best_ok:
+				break
+			_mr = mr
+			for gap in [MICRO_GAP, MICRO_GAP + 5.0, MICRO_GAP + 10.0]:
+				for ai in 48:
+					var ang := TAU * float(ai) / 48.0
+					var d := Vector2(cos(ang), sin(ang))
+					var center: Vector2 = c + d * (r + gap + mr)
+					if absf(center.x) > MICRO_LIMIT or absf(center.y) > MICRO_LIMIT:
+						continue
+					var sc := _micro_clearance(center, c, d, r, int(cl[2]))
+					if sc < 0.0:
+						continue
+					sc -= (gap - MICRO_GAP) * 0.5
+					if not best_ok or sc > best_score:
+						best_ok = true
+						best_score = sc
+						best_center = center
+						best_dir = d
+						best_r = mr
+		if not best_ok:
+			continue
+		# Se añade ya, para que la siguiente micro sección no lo pise.
+		var k := ZONES.size()
+		CLEARINGS.append([best_center, best_r, k])
+		PATHS.append([k, MICRO_PATH_W, [c + best_dir * (r - 1.0), best_center - best_dir * (best_r - 1.0)]])
+		GATES.append([PATHS.size() - 1, false, k])
+		ZONES.append({"name": "Anexo: %s" % ZONES[cl[2]]["name"], "price": 0, "micro": true})
+		ZONE_TINTS.append(ZONE_TINTS[cl[2]])
+		spawn_want.append(2)
+		micro.append({"zone": k, "center": Vector3(best_center.x * S, 0, best_center.y * S),
+			"dir": Vector3(best_dir.x, 0, best_dir.y), "r": best_r * S})
+	# Precios de MICRO_PRICE_MIN a MICRO_PRICE_MAX (de 500 en 500) y arma de cada una.
+	var n := micro.size()
+	for i in n:
+		var t := float(i) / float(maxi(n - 1, 1))
+		var price := int(round(lerpf(MICRO_PRICE_MIN, MICRO_PRICE_MAX, t) / 500.0)) * 500
+		ZONES[micro[i]["zone"]]["price"] = price
+		var wi := int(round(t * float(Items.MICRO_WEAPONS.size() - 1)))
+		micro[i]["weapon"] = Items.MICRO_WEAPONS[wi]
+		micro[i]["price"] = price
+
+
+## Margen libre (diseño) de una micro sección candidata; negativo si choca con algo.
+func _micro_clearance(center: Vector2, parent_c: Vector2, d: Vector2, parent_r: float, parent_z: int) -> float:
+	var worst := INF
+	for cl in CLEARINGS:
+		var cc: Vector2 = cl[0]
+		worst = minf(worst, center.distance_to(cc) - float(cl[1]) - _mr - 3.0)
+	for pa in PATHS:
+		worst = minf(worst, _dist_poly(center, pa[2]) - float(pa[1]) * PATH_WIDEN * 0.5 - _mr - 3.0)
+	# El pasillo no puede tocar otros claros ni senderos (empieza un poco fuera del claro padre).
+	var a := parent_c + d * (parent_r + 2.0)
+	var b := center - d * _mr
+	for si in 6:
+		var q := a.lerp(b, float(si) / 5.0)
+		for cl in CLEARINGS:
+			if (cl[0] as Vector2) == parent_c:
+				continue
+			worst = minf(worst, q.distance_to(cl[0]) - float(cl[1]) - MICRO_PATH_W * PATH_WIDEN * 0.5 - 2.5)
+		for pa in PATHS:
+			if int(pa[0]) == parent_z and si == 0:
+				continue   # el arranque del pasillo puede tocar los senderos de su propia zona
+			worst = minf(worst, _dist_poly(q, pa[2]) - float(pa[1]) * PATH_WIDEN * 0.5 - MICRO_PATH_W * PATH_WIDEN * 0.5 - 2.5)
+	if map_id == 1:
+		for wt in M2_WATERS:
+			worst = minf(worst, center.distance_to(wt[0]) - float(wt[1]) - _mr - 2.0)
+	if map_id == 0:
+		var pond := Vector2(POND_POS.x, POND_POS.z) / S
+		worst = minf(worst, center.distance_to(pond) - POND_R / S - _mr - 2.0)
+	return worst
+
+
+## Contenido de cada micro sección: tablón con un arma nueva, caja para registrar y farol;
+## las más caras traen también cajón de munición (desde 6000) y curación (desde 9000).
+func _decorate_micro() -> void:
+	for m in micro:
+		var c: Vector3 = m["center"]
+		var R: float = m["r"]
+		var d: Vector3 = m["dir"]
+		var side := d.cross(Vector3.UP)
+		var wpos := c + d * (R * 0.55)
+		var weapon: String = m["weapon"]
+		_weapon_board(wpos, atan2(-d.x, -d.z), weapon, Items.MICRO_WEAPON_PRICES[weapon], true)
+		if int(m["price"]) >= 7000 and weapon != "lmg":
+			# Las caras traen además la ametralladora (así todas las armas nuevas están a la venta).
+			_weapon_board(wpos + side * (R * 0.45), atan2(-d.x, -d.z), "lmg", Items.MICRO_WEAPON_PRICES["lmg"], true)
+		_search_crate(c + side * (R * 0.5))
+		if int(m["price"]) >= 6000:
+			var ap := c - side * (R * 0.5)
+			_ammo_crate(ap, _face(ap, c))
+		if int(m["price"]) >= 9000:
+			var hp := c - d * (R * 0.1) - side * (R * 0.1)
+			_heal_station(hp, _face(hp, c - d * 5.0))
+		var r := _root(c, 0.0)
+		_lamp(r, Vector3(0, 3.0, 0), 1.6, 9.0)
 
 
 ## Colores de los materiales compartidos según el mapa (Mats guarda un único material por tipo).
@@ -305,6 +441,12 @@ func _process(delta: float) -> void:
 		sp.rotate_object_local(Vector3.FORWARD, delta * 0.6)
 
 
+## Brillo elegido en Opciones (v0.4a7): 0,6 a 1,8.
+func apply_brightness() -> void:
+	if _env != null:
+		_env.adjustment_brightness = clampf(float(Settings.value("brillo")), 0.5, 2.0)
+
+
 ## Multiplicador de velocidad por el suelo (mapa 2: agua poco honda ×0,6).
 func slow_factor(p: Vector3) -> float:
 	if wet.is_empty():
@@ -341,7 +483,7 @@ func _scale_layout() -> void:
 		var pts: Array = []
 		for q in pa[2]:
 			pts.append((q as Vector2) * S)
-		paths.append([pa[0], float(pa[1]) * S, pts])
+		paths.append([pa[0], float(pa[1]) * S * PATH_WIDEN, pts])
 
 
 ## Posición del diseño original (x, z) escalada al mapa actual.
@@ -1053,7 +1195,7 @@ func _reachable_from_start() -> void:
 
 func _spawns() -> void:
 	# De 1 a 4 puntos de aparición por zona, en el borde del bosque y lejos de las puertas.
-	var want: Array = MAP_SPAWNS[map_id]
+	var want: Array = spawn_want
 	for k in ZONES.size():
 		var cands: Array[int] = []
 		for c in N * N:
@@ -1255,6 +1397,7 @@ func _environment() -> void:
 		env.ambient_light_energy *= 1.15
 		env.tonemap_exposure = 1.5
 	_env = env
+	apply_brightness()
 	var we := WorldEnvironment.new()
 	we.environment = env
 	add_child(we)

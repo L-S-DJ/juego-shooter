@@ -64,6 +64,20 @@ Pedido: mapa con ramificaciones (menos cuadrado), estructuras decorativas (choza
 ### Arte
 Estructuras hechas por código con piezas simples (mismo estilo que v0.4a). Modelos gratuitos CC0 (Kenney, Poly Haven) solo con aprobación de Leonardo.
 
+## 0.4a7 · detalle (lista de Leonardo tras v0.4a6, 2026-12-14)
+- [x] **Tirar objetos**: botón TIRAR en el teléfono (G en PC) y tocar una ranura de la barra la elige.
+- [x] **5 armas nuevas**: Revólver, Escopeta automática, Ametralladora, Francotirador (atraviesa 3 criaturas más) y Lanzagranadas (explota, radio 3,5 m). Se compran en las micro secciones; los jefes sueltan una al morir (rareza Rara o mejor).
+- [x] **Disparo táctil**: el disparo automático solo actúa mientras se mueve la palanca izquierda (quieto no dispara); la palanca derecha dispara al moverla. Interpretación de «que solo se dispare cuando se mueve el joystick izquierdo»; se puede apagar en Opciones.
+- [x] **Sin línea roja** de mira al fijar criaturas.
+- [x] **Jefes**: La Madre del pantano lanza 3 bolas de fango cada 3,2 s (marca en el suelo, 14 de daño, charco 5 s que frena al jugador a la mitad) además de invocar ahogados; El Capataz de ceniza da un pisotón en área (aviso de 0,7 s con anillo, 22 de daño a 5,5 m) además de embestir.
+- [x] **Sin lluvia** en el mapa 2 (más FPS).
+- [x] **El botín del suelo caduca**: parpadea la ronda siguiente y desaparece dos rondas después (venda de la ronda 1 → se va al empezar la 3).
+- [x] **Micro secciones** («Anexo: …») junto a los claros comprables: 4 por mapa, puertas de 2000 a **10000** Brasas. Traen tablón de arma nueva y caja; desde 6000, cajón de munición; desde 7000, también la Ametralladora; desde 9000, curación. Se ubican solas en huecos del bosque (el «Sendero de troncos» del mapa 1 no tiene hueco).
+- [x] **Pasillos ×1,4 de ancho** en los tres mapas.
+- [x] **Brillo** (0,6 a 1,8) en Opciones y en la pausa.
+- [x] **Dificultad** Fácil / Normal / Extremo (al elegir mapa): vida y número de criaturas, daño recibido, velocidad y Brasas.
+- [x] Verificado: prueba nueva **21/21**, 3 mapas **60/60**, v0.4a6 **14/14**, puntería **3/3**; capturas con ventana (PC y modo teléfono, 60 FPS). Exportados `build/v0.4a7.exe` (109 372 104 bytes) y `build/v0.4a7.apk` (28 486 496 bytes, firma verificada).
+
 ## 0.4a6 · detalle (pedido de Leonardo: «dale a los nuevos mapas», 2026-12-14)
 - [x] **Ahogado** (mapa 2, desde la ronda 2): 80 de vida, el agua no lo frena.
 - [x] **Puentes que se cortan** (mapa 2): dos puentes de tablas sobre canales, a mitad de los senderos que hacen de atajo (Muelle–Iglesia y Arrozal–Molino). Se cortan desde cualquier extremo por 300 Brasas: las tablas caen, el paso queda cerrado para todos (cuerpo de colisión + celdas bloqueadas en el campo de flujo) y se reparan solos al empezar la ronda siguiente (`world.cut_bridge`, `restore_bridges`). Faroles en cada puente.

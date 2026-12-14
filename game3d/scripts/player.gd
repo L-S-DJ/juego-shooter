@@ -1,6 +1,7 @@
 extends CharacterBody3D
 ## Jugador: WASD, apuntar con ratón, clic izq. disparar/usar, R recargar,
 ## 1-5 o rueda = ranura, E recoger o comprar, G soltar, Shift correr.
+## v0.4a7: francotirador (atraviesa), lanzagranadas (explota), dificultad y fango de la Madre.
 
 signal hurt(amount: float)
 signal player_died
@@ -43,7 +44,6 @@ var touch_aim := Vector2.ZERO           # dirección de la palanca derecha (x, z
 var auto_fire := false                  # táctil: dispara solo al objetivo fijado (sin palanca)
 var auto_target = null                  # táctil: criatura fijada por la ayuda de puntería
 var _assist_t := 0.0
-var _aim_line: MeshInstance3D
 
 var camera: Camera3D
 var main                               # main.gd
@@ -264,9 +264,7 @@ func _physics_process(delta: float) -> void:
 	_fire_cd -= delta
 	_update_aim()
 
-	var input := Vector2(
-		Input.get_action_strength("move_right") - Input.get_action_strength("move_left"),
-		Input.get_action_strength("move_back") - Input.get_action_strength("move_forward"))
+	var input := _move_input()
 	if input.length() > 1.0:
 		input = input.normalized()
 	var spd := SPRINT if Input.is_action_pressed("sprint") and not using else SPEED
@@ -274,6 +272,7 @@ func _physics_process(delta: float) -> void:
 		spd *= 0.45
 	if main != null and main.world != null:
 		spd *= main.world.slow_factor(global_position)
+		spd *= main.mud_factor(global_position)
 	var target_v := Vector3(input.x, 0, input.y) * spd
 	velocity.x = move_toward(velocity.x, target_v.x, delta * 60.0)
 	velocity.z = move_toward(velocity.z, target_v.z, delta * 60.0)
@@ -337,7 +336,8 @@ func _update_touch_aim() -> void:
 	if auto_target != null and _target_ok(auto_target):
 		var tp: Vector3 = auto_target.global_position
 		aim_point = Vector3(tp.x, 1.15, tp.z)
-		auto_fire = not held and bool(Settings.value("auto_disparo"))
+		# v0.4a7: el disparo automático solo actúa mientras se mueve la palanca izquierda.
+		auto_fire = not held and bool(Settings.value("auto_disparo")) and _move_input().length() > 0.1
 	elif held:
 		var d := stick.normalized()
 		aim_point = Vector3(global_position.x + d.x * 8.0, 1.15, global_position.z + d.y * 8.0)
@@ -347,7 +347,6 @@ func _update_touch_aim() -> void:
 		if mv.length() > 0.5:
 			mv = mv.normalized()
 			aim_point = Vector3(global_position.x + mv.x * 8.0, 1.15, global_position.z + mv.y * 8.0)
-	_update_aim_line(held or auto_target != null)
 
 
 func _target_ok(e) -> bool:
@@ -385,34 +384,11 @@ func _in_sight(e) -> bool:
 	return get_world_3d().direct_space_state.intersect_ray(q).is_empty()
 
 
-## Línea de mira (solo táctil): del arma hacia el objetivo, roja si hay criatura fijada.
-func _update_aim_line(show: bool) -> void:
-	if _aim_line == null:
-		_aim_line = MeshInstance3D.new()
-		var bm := BoxMesh.new()
-		bm.size = Vector3(0.06, 0.02, 1.0)
-		_aim_line.mesh = bm
-		var m := StandardMaterial3D.new()
-		m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-		m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-		m.albedo_color = Color(1.0, 0.85, 0.5, 0.35)
-		m.no_depth_test = true
-		_aim_line.material_override = m
-		_aim_line.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		_aim_line.top_level = true
-		add_child(_aim_line)
-	_aim_line.visible = show
-	if not show:
-		return
-	var a := global_position + Vector3(0, 1.1, 0)
-	var b := Vector3(aim_point.x, 1.1, aim_point.z)
-	var ln := minf(a.distance_to(b), 12.0)
-	if ln < 0.3:
-		_aim_line.visible = false
-		return
-	var d := (b - a).normalized()
-	_aim_line.global_transform = Transform3D(Basis.looking_at(d, Vector3.UP).scaled(Vector3(1, 1, ln)), a + d * ln * 0.5)
-	(_aim_line.material_override as StandardMaterial3D).albedo_color = Color(1.0, 0.3, 0.2, 0.55) if auto_target != null else Color(1.0, 0.85, 0.5, 0.3)
+## Dirección de la palanca izquierda / WASD (x, z).
+func _move_input() -> Vector2:
+	return Vector2(
+		Input.get_action_strength("move_right") - Input.get_action_strength("move_left"),
+		Input.get_action_strength("move_back") - Input.get_action_strength("move_forward"))
 
 
 func _update_fire() -> void:
@@ -461,17 +437,27 @@ func _shoot(it: Dictionary, w: Dictionary) -> void:
 	var moving_pen := 1.6 if Vector2(velocity.x, velocity.z).length() > 1.0 else 1.0
 	var excl: Array[RID] = [get_rid()]
 	var hit_enemies: Array = []
+	var pierce: int = int(w.get("pierce", 0))
+	var blast: float = float(w.get("explode", 0.0))
 	for p in int(w["pellets"]):
 		var spread := deg_to_rad(randf_range(-w["spread"], w["spread"]) * moving_pen)
 		var d := aim_dir.rotated(Vector3.UP, spread)
 		var to := origin + d * float(w["range"])
-		var q := PhysicsRayQueryParameters3D.create(origin, to, 1 | 4, excl)
-		var res := space.intersect_ray(q)
+		var from := origin
+		var ex: Array[RID] = excl.duplicate()
 		var end := to
-		if not res.is_empty():
+		# Francotirador: el rayo sigue tras cada criatura (hasta `pierce` más).
+		for k in pierce + 1:
+			var q := PhysicsRayQueryParameters3D.create(from, to, 1 | 4, ex)
+			var res := space.intersect_ray(q)
+			end = to
+			if res.is_empty():
+				break
 			end = res["position"]
 			var col = res["collider"]
 			if col != null and col.has_method("take_damage"):
+				if blast > 0.0:
+					break   # la granada estalla al tocar
 				if col.get("last_crit") != null:
 					col.set("last_crit", crit)
 					crit_hit = crit_hit or crit
@@ -482,8 +468,14 @@ func _shoot(it: Dictionary, w: Dictionary) -> void:
 				Mats.burst(get_parent(), end, Color(0.5, 1.0, 0.5), 8, 4.0, 0.15)
 				if main != null:
 					main.damage_number(end, dmg, crit)
+				ex.append((col as CollisionObject3D).get_rid())
+				from = end
 			else:
-				Mats.burst(get_parent(), end, Color(1.0, 0.7, 0.3), 6, 3.0, 0.1)
+				if blast <= 0.0:
+					Mats.burst(get_parent(), end, Color(1.0, 0.7, 0.3), 6, 3.0, 0.1)
+				break
+		if blast > 0.0:
+			_explode_at(end - d * 0.3, dmg, blast, crit, hit_enemies)
 		_tracer(origin, end)
 	if crit_hit:
 		Sfx.play("crit", null, -3.0, 0.05)
@@ -494,6 +486,29 @@ func _shoot(it: Dictionary, w: Dictionary) -> void:
 				main.add_money(10)
 	if it["mag"] <= 0 and (ammo[w["ammo"]] > 0 or w.get("infinite", false)):
 		start_reload()
+
+
+## Lanzagranadas: daña a todas las criaturas dentro del radio (no al jugador).
+func _explode_at(pos: Vector3, dmg: float, radius: float, crit: bool, hit_enemies: Array) -> void:
+	Sfx.play("shotgun", pos, 4.0, 0.1)
+	Mats.burst(get_parent(), pos + Vector3(0, 0.5, 0), Color(1.0, 0.55, 0.15), 40, 8.0, 0.3)
+	Mats.burst(get_parent(), pos + Vector3(0, 0.5, 0), Color(0.15, 0.12, 0.1), 20, 3.0, 0.5, false)
+	_cam_shake = minf(_cam_shake + 0.2, 0.6)
+	if main == null or main.world == null:
+		return
+	for e in main.world.enemy_list():
+		if not is_instance_valid(e) or e.get("dead") != false:
+			continue
+		var dd: float = Vector2(e.global_position.x - pos.x, e.global_position.z - pos.z).length()
+		if dd > radius:
+			continue
+		var f := 1.0 if dd < radius * 0.5 else 0.6
+		if e.get("last_crit") != null:
+			e.set("last_crit", crit)
+		e.take_damage(dmg * f, pos)
+		main.damage_number(e.global_position + Vector3(0, 1.2, 0), dmg * f, crit)
+		if not hit_enemies.has(e):
+			hit_enemies.append(e)
 
 
 func _tracer(a: Vector3, b: Vector3) -> void:
@@ -738,12 +753,16 @@ func _spawn_drop(it: Dictionary) -> void:
 	var fwd := -_model.global_transform.basis.z
 	pk.global_position = global_position + fwd * 1.5
 	pk.setup(it)
+	if main != null:
+		pk.born = maxi(main.wave, 1)
 
 
 # ------------------------------------------------------------------ daño
 func take_damage(amount: float, from: Vector3) -> void:
 	if dead:
 		return
+	if main != null:
+		amount *= main.diff_value("dmg")
 	var rest := amount
 	if shield > 0.0:
 		var absorbed := minf(shield, rest)

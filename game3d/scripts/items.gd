@@ -44,7 +44,39 @@ const WEAPONS := {
 		"rate": 0.85, "spread": 10.0, "range": 20.0, "reload": 2.6, "sound": "shotgun",
 		"auto": false, "kick": 0.25, "size": Vector3(0.14, 0.16, 0.75),
 	},
+	# --- v0.4a7: armas nuevas (se compran en las micro secciones; los jefes también las sueltan)
+	"revolver": {
+		"name": "Revólver", "ammo": "ligera", "mag": 6, "damage": 55.0, "pellets": 1,
+		"rate": 0.42, "spread": 1.0, "range": 45.0, "reload": 2.0, "sound": "rifle",
+		"auto": false, "kick": 0.18, "size": Vector3(0.1, 0.16, 0.42),
+	},
+	"lmg": {
+		"name": "Ametralladora", "ammo": "media", "mag": 80, "damage": 20.0, "pellets": 1,
+		"rate": 0.085, "spread": 4.5, "range": 55.0, "reload": 4.0, "sound": "rifle",
+		"auto": true, "kick": 0.07, "size": Vector3(0.16, 0.2, 1.0),
+	},
+	"auto_shotgun": {
+		"name": "Escopeta automática", "ammo": "cartuchos", "mag": 10, "damage": 11.0, "pellets": 8,
+		"rate": 0.3, "spread": 11.0, "range": 18.0, "reload": 3.0, "sound": "shotgun",
+		"auto": true, "kick": 0.18, "size": Vector3(0.16, 0.2, 0.8),
+	},
+	## pierce: atraviesa hasta N criaturas más.
+	"sniper": {
+		"name": "Francotirador", "ammo": "media", "mag": 5, "damage": 140.0, "pellets": 1,
+		"rate": 1.1, "spread": 0.3, "range": 90.0, "reload": 3.0, "sound": "rifle",
+		"auto": false, "kick": 0.35, "size": Vector3(0.1, 0.14, 1.2), "pierce": 3,
+	},
+	## explode: radio de la explosión al impactar (o al final del alcance).
+	"grenade": {
+		"name": "Lanzagranadas", "ammo": "cartuchos", "mag": 4, "damage": 90.0, "pellets": 1,
+		"rate": 0.9, "spread": 1.5, "range": 30.0, "reload": 3.2, "sound": "shotgun",
+		"auto": false, "kick": 0.3, "size": Vector3(0.2, 0.22, 0.7), "explode": 3.5,
+	},
 }
+
+## Armas de las micro secciones, de menor a mayor poder.
+const MICRO_WEAPONS := ["revolver", "auto_shotgun", "lmg", "sniper", "grenade"]
+const MICRO_WEAPON_PRICES := {"revolver": 1250, "auto_shotgun": 2500, "lmg": 3000, "sniper": 3500, "grenade": 4500}
 
 ## heal = salud, shield = escudo; cap = tope al que llega ese consumible.
 const CONSUMABLES := {

@@ -4,7 +4,8 @@ extends CanvasLayer
 ## - Palanca derecha (flotante, mitad derecha): apuntar y disparar en cuanto se toca (v0.4a5).
 ##   La ayuda de puntería de player.gd fija la criatura más cercana en esa dirección.
 ## - Tamaños relativos al lado corto de la pantalla (u), iguales en cualquier teléfono.
-## - Botones: E (comprar / recoger), R (recargar), arma siguiente y pausa.
+## - Botones: E (comprar / recoger), R (recargar), arma siguiente, TIRAR (v0.4a7) y pausa.
+## - Tocar una ranura de la barra la elige (v0.4a7).
 ## Se lee InputEventScreenTouch/Drag directamente para soportar varios dedos a la vez.
 
 var player                      # player.gd
@@ -66,6 +67,7 @@ func _buttons() -> Dictionary:
 		"interact": [c + Vector2(-u * 0.43, -u * 0.05), r * 1.3, "E"],
 		"reload": [c + Vector2(-u * 0.34, -u * 0.30), r, "R"],
 		"swap": [c + Vector2(-u * 0.08, -u * 0.42), r, "ARMA"],
+		"drop": [c + Vector2(u * 0.18, -u * 0.40), r * 0.85, "TIRAR"],
 		"pause": [Vector2(u * 0.08, u * 0.08), r * 0.8, "II"],
 	}
 
@@ -107,6 +109,14 @@ func _touch_down(idx: int, p: Vector2) -> void:
 			_btn_down[idx] = bname
 			_press_button(bname)
 			return
+	# Ranuras de la barra del HUD
+	if main != null and main.hud != null and player != null:
+		var panels: Array = main.hud.get("_slot_panels")
+		for i in panels.size():
+			var pn: Control = panels[i]
+			if pn.is_visible_in_tree() and pn.get_global_rect().grow(4.0).has_point(p):
+				player.select_slot(i)
+				return
 	var v := _vs()
 	if p.y < v.y * 0.15:
 		return
@@ -184,6 +194,9 @@ func _press_button(bname: String) -> void:
 		"swap":
 			if player != null:
 				player.select_slot(wrapi(player.selected + 1, 0, player.SLOTS))
+		"drop":
+			if player != null:
+				player.drop_selected()
 		"pause":
 			if main != null:
 				main.set_paused(true)

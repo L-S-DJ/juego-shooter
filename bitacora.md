@@ -8,6 +8,11 @@ descripcion: Historia de juego-shooter; la entrada más nueva arriba. Solo se a�
 
 Entrada nueva arriba. Estado actual: [[juego-shooter/ultimo-avance|último avance]].
 
+## 2026-12-14 11:35 · claude-code (Opus 5.5) · v0.4a7 lista de mejoras de Leonardo
+- Tirar objetos (botón TIRAR, tocar ranura), 5 armas nuevas, disparo automático solo al moverse, sin línea roja, fango de la Madre y pisotón del Capataz, sin lluvia, botín que caduca a las 2 rondas, micro secciones de 2000 a 10000, pasillos ×1,4, brillo y dificultad Fácil/Normal/Extremo.
+- Verificación: 21/21, 60/60, 14/14, 3/3. Export `v0.4a7.exe` y `v0.4a7.apk`, APK por Tailscale (solo red privada).
+- Costo: una sesión de Claude Code, sin gastos externos.
+
 ## 2026-12-14 10:25 · claude-code (Opus 5.5) · v0.4a6 contenido de los mapas 2 y 3
 - Pedido de Leonardo: «dale a los nuevos mapas». Se hizo lo pendiente del brief para los mapas 2 y 3 (los jefes de 2 y 3 no estaban diseñados: se definieron aquí y quedan como provisionales).
 - Mapa 2: enemigo Ahogado, puentes que se cortan (300, se reparan cada ronda), jefe La Madre del pantano (invoca ahogados). Mapa 3: enemigo Carbonero (estalla), jefe El Capataz de ceniza (embiste). Barra de jefe en el HUD, +500 por jefe.

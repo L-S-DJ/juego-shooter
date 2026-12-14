@@ -3,7 +3,8 @@ extends CanvasLayer
 ## reservas, mira, barra de acción, avisos, viñeta de daño, inventario (Tab).
 
 const Items := preload("res://scripts/items.gd")
-const CONTROLS_TEXT := "WASD mover · Shift correr · Ratón apuntar\nClic disparar / usar · R recargar · 1-5 o rueda ranura\nE recoger, comprar o abrir · G soltar · Tab inventario\nRetroceso salta el descanso · Esc pausa"
+const Settings := preload("res://scripts/settings.gd")
+const CONTROLS_TEXT := "WASD mover · Shift correr · Ratón apuntar\nClic disparar / usar · R recargar · 1-5 o rueda ranura\nE recoger, comprar o abrir · G tirar · Tab inventario\nRetroceso salta el descanso · Esc pausa"
 
 var player                  # player.gd
 var main                    # main.gd
@@ -225,7 +226,7 @@ func _ready() -> void:
 	end_box.add_child(_button("Menú principal", func() -> void: main.go_to_menu()))
 	_end_panel.visible = false
 
-	_pause_panel = _overlay_panel(root, Vector2(480, 400))
+	_pause_panel = _overlay_panel(root, Vector2(480, 440))
 	var pbox := VBoxContainer.new()
 	pbox.add_theme_constant_override("separation", 10)
 	_pause_panel.add_child(pbox)
@@ -234,6 +235,24 @@ func _ready() -> void:
 	pt.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	pbox.add_child(pt)
 	pbox.add_child(_button("Continuar (Esc)", func() -> void: main.set_paused(false)))
+	# Brillo (v0.4a7): se ajusta en la pausa y se guarda.
+	var brow := HBoxContainer.new()
+	brow.add_theme_constant_override("separation", 12)
+	var bl := _label(18, Color(0.9, 0.9, 0.9))
+	bl.text = "Brillo"
+	brow.add_child(bl)
+	var bs := HSlider.new()
+	bs.min_value = 0.6
+	bs.max_value = 1.8
+	bs.step = 0.05
+	bs.value = float(Settings.value("brillo"))
+	bs.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	bs.custom_minimum_size = Vector2(0, 36)
+	bs.value_changed.connect(func(v: float) -> void:
+		Settings.set_value("brillo", v)
+		main.world.apply_brightness())
+	brow.add_child(bs)
+	pbox.add_child(brow)
 	pbox.add_child(_button("Reiniciar partida", func() -> void: main._restart()))
 	pbox.add_child(_button("Menú principal", func() -> void: main.go_to_menu()))
 	pbox.add_child(_button("Salir del juego", func() -> void: get_tree().quit()))

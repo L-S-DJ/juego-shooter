@@ -3,7 +3,8 @@ extends RefCounted
 ## Uso: Settings.load_all() · Settings.value("calidad") · Settings.set_value("volumen", 0.8)
 
 const PATH := "user://ajustes.cfg"
-const DEFAULTS := {"volumen": 0.8, "calidad": "alta", "pantalla_completa": false, "auto_disparo": true}
+const DEFAULTS := {"volumen": 0.8, "calidad": "alta", "pantalla_completa": false, "auto_disparo": true,
+	"brillo": 1.0, "dificultad": "normal"}
 ## En el teléfono la interfaz se agranda (botones y textos legibles con el dedo).
 const MOBILE_UI_SCALE := 1.3
 

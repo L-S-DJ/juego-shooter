@@ -1,6 +1,7 @@
 extends Node3D
 ## v0.4a · Modo supervivencia: rondas, Brasas (dinero), zonas que se compran, armas de pared y HUD.
 ## v0.4a5: tres mapas (world.gd map_id): Bosque tenebroso, Aldea anegada y Minas de ceniza.
+## v0.4a7: dificultad (Fácil, Normal, Extremo), botín que caduca a las 2 rondas y fango de la Madre.
 
 const WorldScript := preload("res://scripts/world.gd")
 const PlayerScript := preload("res://scripts/player.gd")
@@ -10,6 +11,7 @@ const HudScript := preload("res://scripts/hud.gd")
 const TouchScript := preload("res://scripts/touch.gd")
 const InkShader := preload("res://shaders/ink.gdshader")
 const Items := preload("res://scripts/items.gd")
+const Mats := preload("res://scripts/materials.gd")
 const Settings := preload("res://scripts/settings.gd")
 const MENU_SCENE := "res://scenes/menu.tscn"
 
@@ -44,11 +46,23 @@ var _cam_pos := Vector3.ZERO
 var boss = null             # jefe vivo (la barra del HUD lo lee)
 ## Jefe de cada mapa (ronda 10 y cada 10). El del mapa 1 llega en 0.4e.
 const BOSSES := ["", "madre", "capataz"]
+## Dificultad (Settings «dificultad»): vida y cantidad de criaturas, daño que recibe el jugador,
+## velocidad de las criaturas y Brasas ganadas.
+const DIFFS := {
+	"facil": {"name": "Fácil", "hp": 0.7, "count": 0.75, "dmg": 0.6, "speed": 0.92, "money": 1.15},
+	"normal": {"name": "Normal", "hp": 1.0, "count": 1.0, "dmg": 1.0, "speed": 1.0, "money": 1.0},
+	"extremo": {"name": "Extremo", "hp": 1.5, "count": 1.3, "dmg": 1.5, "speed": 1.12, "money": 0.9},
+}
+## El botín del suelo desaparece al empezar la ronda `born + LOOT_LIFE` (venda de la ronda 1 → se va en la 3).
+const LOOT_LIFE := 2
+var diff: Dictionary = DIFFS["normal"]
+var mud_spots: Array = []   # [posición, radio, segundos restantes, nodo] · fango de la Madre del pantano
 
 
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	Settings.load_all()
+	diff = DIFFS.get(String(Settings.value("dificultad")), DIFFS["normal"])
 	get_tree().paused = false
 	randomize()
 	_setup_input()
@@ -111,7 +125,7 @@ func _ready() -> void:
 	if not Settings.touch_controls():
 		Input.mouse_mode = Input.MOUSE_MODE_CONFINED_HIDDEN
 	hud.banner(["El bosque arde. Sobreviva a las hordas.", "La aldea se hunde. El agua frena a todos.",
-		"Mina a oscuras. Encienda el generador."][WorldScript.map_id], 4.0)
+		"Mina a oscuras. Encienda el generador."][WorldScript.map_id] + "\nDificultad: %s" % diff["name"], 4.0)
 	hud.toast("Gane Brasas con cada impacto y baja. Abra zonas y compre armas con E.")
 
 
@@ -187,7 +201,7 @@ func go_to_menu() -> void:
 # ------------------------------------------------------------------ Brasas
 ## Suma Brasas ganadas (aplica MONEY_RATE) y devuelve lo que se sumó de verdad.
 func add_money(n: int) -> int:
-	var got := maxi(int(round(n * MONEY_RATE)), 1)
+	var got := maxi(int(round(n * MONEY_RATE * float(diff["money"]))), 1)
 	money += got
 	score += got
 	hud.money_pop(got)
@@ -344,6 +358,7 @@ func _process(delta: float) -> void:
 	if game_over:
 		return
 	_update_waves(delta)
+	_update_mud(delta)
 
 
 func _update_camera(delta: float) -> void:
@@ -403,9 +418,10 @@ func _update_waves(delta: float) -> void:
 
 func _start_wave() -> void:
 	wave += 1
-	to_spawn = enemies_for_round(wave)
-	_hp_mult = hp_mult_for_round(wave)
+	to_spawn = maxi(int(round(enemies_for_round(wave) * float(diff["count"]))), 3)
+	_hp_mult = hp_mult_for_round(wave) * float(diff["hp"])
 	world.restore_bridges()
+	_expire_loot()
 	var bk: String = BOSSES[world.map_id]
 	if bk != "" and wave % 10 == 0:
 		to_spawn = to_spawn / 2
@@ -483,7 +499,7 @@ func _make_enemy(kind: String, pos: Vector3):
 	game.add_child(e)
 	e.global_position = pos
 	e.main = self
-	e.setup(kind, player, _hp_mult, speed_mult_for_round(wave), world)
+	e.setup(kind, player, _hp_mult, speed_mult_for_round(wave) * float(diff["speed"]), world)
 	e.died.connect(_on_enemy_died)
 	return e
 
@@ -509,6 +525,9 @@ func _on_enemy_died(e: Node3D) -> void:
 		for i in 3:
 			_drop(_random_ammo(), e.global_position + Vector3(randf_range(-1.5, 1.5), 0, randf_range(-1.5, 1.5)))
 		_drop(_random_consumable(), e.global_position)
+		var wpn := _random_weapon(Items.MICRO_WEAPONS)
+		wpn["rarity"] = maxi(int(wpn["rarity"]), 2)
+		_drop(wpn, e.global_position + Vector3(1.2, 0, 0))
 		boss = null
 		return
 	if e.get("exploded") == true:
@@ -527,7 +546,7 @@ func _on_enemy_died(e: Node3D) -> void:
 func _on_player_died() -> void:
 	game_over = true
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
-	hud.show_end(["HA CAÍDO EN EL BOSQUE", "HA CAÍDO EN LA ALDEA", "HA CAÍDO EN LA MINA"][world.map_id] + "\n\nRonda alcanzada: %d\nBajas: %d\nBrasas ganadas: %d" % [wave, kills, score])
+	hud.show_end(["HA CAÍDO EN EL BOSQUE", "HA CAÍDO EN LA ALDEA", "HA CAÍDO EN LA MINA"][world.map_id] + "\n\nDificultad: %s\nRonda alcanzada: %d\nBajas: %d\nBrasas ganadas: %d" % [diff["name"], wave, kills, score])
 
 
 # ------------------------------------------------------------------ botín
@@ -537,6 +556,7 @@ func _drop(item: Dictionary, pos: Vector3) -> Area3D:
 	game.add_child(pk)
 	pk.global_position = Vector3(pos.x, 0.0, pos.z)
 	pk.setup(item)
+	pk.born = maxi(wave, 1)
 	return pk
 
 
@@ -560,8 +580,7 @@ func _random_consumable() -> Dictionary:
 	return Items.consumable_item("pocion", 1)
 
 
-func _random_weapon() -> Dictionary:
-	var ids := Items.WEAPONS.keys()
+func _random_weapon(ids: Array = Items.WEAPONS.keys()) -> Dictionary:
 	var id: String = ids[randi() % ids.size()]
 	var roll := randf() + wave * 0.04
 	var rarity := 0
@@ -605,6 +624,118 @@ func _spawn_loot(count: int) -> void:
 func _initial_loot() -> void:
 	_drop(Items.consumable_item("pocion_peq", 3), Vector3(0, 0, 4))
 	_spawn_loot(8)
+
+
+## Al empezar cada ronda: retira el botín de hace LOOT_LIFE rondas y hace parpadear el que se irá en la siguiente.
+func _expire_loot() -> void:
+	for pk in get_tree().get_nodes_in_group("pickups"):
+		var age: int = wave - int(pk.get("born"))
+		if age >= LOOT_LIFE:
+			pk.vanish()
+		elif age == LOOT_LIFE - 1:
+			pk.expiring = true
+
+
+func diff_value(key: String) -> float:
+	return float(diff.get(key, 1.0))
+
+
+# ------------------------------------------------------------------ fango (Madre del pantano)
+## Lanza una bola de fango en parábola de `from` a `to`. Al caer daña (radio 2,6 m) y deja
+## un charco 5 s que frena al jugador a la mitad.
+func throw_mud(from: Vector3, to: Vector3) -> void:
+	var ball := MeshInstance3D.new()
+	var sm := SphereMesh.new()
+	sm.radius = 0.45
+	sm.height = 0.9
+	sm.radial_segments = 10
+	sm.rings = 6
+	ball.mesh = sm
+	ball.material_override = _mud_mat()
+	ball.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	game.add_child(ball)
+	var a := from + Vector3(0, 3.0, 0)
+	var b := Vector3(to.x, 0.3, to.z)
+	ball.global_position = a
+	var tw := ball.create_tween()
+	tw.tween_method(func(t: float) -> void:
+		if is_instance_valid(ball):
+			ball.global_position = a.lerp(b, t) + Vector3(0, sin(t * PI) * 5.0, 0), 0.0, 1.0, 1.0)
+	tw.tween_callback(func() -> void:
+		_mud_land(b)
+		ball.queue_free())
+	# Sombra en el suelo: avisa dónde caerá.
+	var mark := MeshInstance3D.new()
+	var cm := CylinderMesh.new()
+	cm.top_radius = 2.6
+	cm.bottom_radius = 2.6
+	cm.height = 0.03
+	cm.radial_segments = 20
+	mark.mesh = cm
+	var mm := StandardMaterial3D.new()
+	mm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	mm.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	mm.albedo_color = Color(0.9, 0.5, 0.1, 0.3)
+	mark.material_override = mm
+	mark.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	game.add_child(mark)
+	mark.global_position = Vector3(to.x, 0.06, to.z)
+	var mt := mark.create_tween()
+	mt.tween_interval(1.0)
+	mt.tween_callback(mark.queue_free)
+
+
+var _mud_material: StandardMaterial3D
+
+
+func _mud_mat() -> StandardMaterial3D:
+	if _mud_material == null:
+		_mud_material = StandardMaterial3D.new()
+		_mud_material.albedo_color = Color(0.09, 0.07, 0.04)
+		_mud_material.roughness = 0.12
+		_mud_material.metallic_specular = 0.8
+	return _mud_material
+
+
+func _mud_land(p: Vector3) -> void:
+	Sfx.play("hit", p, 2.0, 0.2)
+	Mats.burst(game, p + Vector3(0, 0.4, 0), Color(0.25, 0.18, 0.08), 24, 5.0, 0.3, false)
+	if not player.dead and Vector2(player.global_position.x - p.x, player.global_position.z - p.z).length() < 2.6:
+		player.take_damage(14.0, p)
+	var puddle := MeshInstance3D.new()
+	var cm := CylinderMesh.new()
+	cm.top_radius = 2.6
+	cm.bottom_radius = 2.8
+	cm.height = 0.06
+	cm.radial_segments = 20
+	puddle.mesh = cm
+	puddle.material_override = _mud_mat()
+	puddle.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	game.add_child(puddle)
+	puddle.global_position = Vector3(p.x, 0.04, p.z)
+	mud_spots.append([Vector3(p.x, 0, p.z), 2.7, 5.0, puddle])
+
+
+func _update_mud(delta: float) -> void:
+	for i in range(mud_spots.size() - 1, -1, -1):
+		var m: Array = mud_spots[i]
+		m[2] = float(m[2]) - delta
+		if m[2] <= 0.0:
+			if is_instance_valid(m[3]):
+				var pd: Node3D = m[3]
+				var tw := pd.create_tween()
+				tw.tween_property(pd, "scale", Vector3(0.01, 1, 0.01), 0.5)
+				tw.tween_callback(pd.queue_free)
+			mud_spots.remove_at(i)
+
+
+## Multiplicador de velocidad del jugador por el fango (×0,5 dentro de un charco).
+func mud_factor(p: Vector3) -> float:
+	for m in mud_spots:
+		var c: Vector3 = m[0]
+		if Vector2(p.x - c.x, p.z - c.z).length() < float(m[1]):
+			return 0.5
+	return 1.0
 
 
 # ------------------------------------------------------------------ efectos
