@@ -22,9 +22,9 @@
 - Aprobados: monetización (compra única a USD 14.99, solo cosméticos como DLC) y prueba de viabilidad de Godot + Steam (ver `01-diseno-juego.md`, sección 15).
 - Pendientes: historia (`00`, sesión aparte), GDD (`01`), marketing (`02`), precios de DLC, y acceso anticipado en Steam (se decide cuando se llegue a la fase de subida a Steam).
 - v0.3 (3D, Godot Forward+) en `game3d/`: mapa 1 «Bosque tenebroso» (ver `docs/brief-03.md`). Compilada sin errores y exportada a `build/v0.3.exe` (2026-12-13).
-- **Modo supervivencia** (aprobado): plan `docs/brief-04.md`, avance por fases en `docs/avance-04.md` (leer antes de tocar `game3d/`). v0.4a, v0.4a2 (mapa ramificado, estructuras con compras, crítico, navegación) y v0.4a3 (atascos, mapa ×3, Brasas −12 %, optimización) hechas; última build `build/v0.4a3.exe` (escena de inicio: `scenes/menu.tscn`).
+- **Modo supervivencia** (aprobado): plan `docs/brief-04.md`, avance por fases en `docs/avance-04.md` (leer antes de tocar `game3d/`). v0.4a, v0.4a2 (mapa ramificado, estructuras con compras, crítico, navegación) v0.4a3 (atascos, mapa ×3, Brasas −12 %, optimización) y v0.4a4 (estilo pintado + realista, táctil) hechas; últimas builds `build/v0.4a4.exe` y `build/v0.4a4.apk` (escena de inicio: `scenes/menu.tscn`).
 - Repositorio privado en GitHub: `L-S-DJ/juego-shooter` (rama `main`), con cremita222 como colaborador. Antes de editar: `git pull`; al cerrar: commit y `git push`. No se suben `build/`, `.godot/` ni `.claude/`.
-- Pendiente: prueba de Leonardo de v0.4a3; luego 0.4b (salto).
+- Pendiente: prueba de Leonardo de v0.4a4 (PC y APK); luego 0.4b (salto).
 - Disponibilidad de Leonardo: **1 hora al día o más**.
 
 ## Reglas

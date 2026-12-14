@@ -8,6 +8,15 @@ descripcion: Historia de juego-shooter; la entrada más nueva arriba. Solo se a�
 
 Entrada nueva arriba. Estado actual: [[juego-shooter/ultimo-avance|último avance]].
 
+## 2026-12-14 01:06 · claude-code (Opus 5.5) · v0.4a4 estilo pintado, táctil y APK
+- Pedido de Leonardo: mejora gráfica «estilo Minigore de dibujo mezclado con realismo» y APK para Android compartido por Tailscale.
+- Gráficos: pase de tinta + bandas + tinte por zona, suelo pintado desde la rejilla, detalle (hierba, helechos, setas, tocones, ramas, piedras), faroles, luciérnagas, 3 tipos de árbol con tono por árbol.
+- Móvil: controles táctiles propios (`touch.gd`), renderizador mobile, calidad baja por defecto. Decisión de Leonardo: venta solo en PC; el APK es prueba privada (regla actualizada en `CLAUDE.md`).
+- Herramientas instaladas con OK de Leonardo (licencia de Google aceptada): JDK 17 portátil en `AppData/Local/Android/jdk`, Android SDK (cmdline-tools, build-tools 35, platform-tools, android-35) en `AppData/Local/Android/Sdk`, llave de depuración en `AppData/Roaming/Godot/keystores`. El instalador MSI de Java se quedó esperando permiso de administrador: se usó el .zip portátil.
+- Verificación: 0 errores; prueba táctil con ventana 13/13; 68-125 FPS en PC. Export: `v0.4a4.exe` y `v0.4a4.apk` (28 416 864 bytes, firmado y verificado). No hizo falta compilar en GitHub.
+- Tailscale: `serve` de carpeta pide administrador → servidor local en 127.0.0.1:8765 + `tailscale serve` como proxy (solo red privada, sin funnel).
+- Costo: una sesión de Claude Code, sin gastos externos.
+
 ## 2026-12-13 13:20 · claude-code (Opus 5.5) · v0.4a3 atascos, mapa ×3, Brasas −12 %, optimización
 - Pedido de Leonardo tras probar v0.4a2: enemigos que se quedan entre muros y no se pueden matar; mapa inicial al triple; −12 % de dinero; optimizar.
 - Interpretación: «mapa inicial» = el mapa 1 completo, triple de **área** (escala 1,75 por lado); las estructuras no cambian de tamaño.

@@ -25,6 +25,7 @@ Plan completo: [[juego-shooter/docs/brief-04|brief-04]]. Código en `game3d/`.
 | 0.4a · curva de velocidad, Brasas, zonas, armas de pared + menú | **hecho** | claude-code | 2026-12-13 |
 | 0.4a2 · mapa ramificado, estructuras, compras en estructuras, golpe crítico (+ navegación adelantada de 0.4b) | **hecho** | claude-code | 2026-12-13 |
 | 0.4a3 · arreglo de atascos, mapa ×3, Brasas −12 %, optimización | **hecho** | claude-code | 2026-12-13 |
+| 0.4a4 · estilo «pintado + realista», controles táctiles y APK de prueba | **hecho** | claude-code | 2026-12-14 |
 | 0.4b · salto, salto ágil (la navegación pasa a 0.4a2) | pendiente | — | — |
 | 0.4c · Relicario, armas nuevas, Forja | pendiente | — | — |
 | 0.4d · Brebajes, Reliquias | pendiente | — | — |
@@ -62,6 +63,17 @@ Pedido: mapa con ramificaciones (menos cuadrado), estructuras decorativas (choza
 
 ### Arte
 Estructuras hechas por código con piezas simples (mismo estilo que v0.4a). Modelos gratuitos CC0 (Kenney, Poly Haven) solo con aprobación de Leonardo.
+
+## 0.4a4 · detalle (pedido de Leonardo, 2026-12-13/14)
+- [x] **Estilo «pintado + realista»** (inspiración: aspecto dibujado de Minigore; nada copiado):
+  - `shaders/ink.gdshader`: pase de pantalla en un QuadMesh hijo de la cámara (`main._setup_ink`, `render_priority -100` para que fuego y carteles vayan encima): contorno de tinta por profundidad (laplaciano relativo), luz en 4 bandas mezclada al 32 %, saturación ×1,18 y tinte por zona (`world.ZONE_TINTS`, lo interpola `main._update_camera`).
+  - `ground.gdshader`: suelo pintado desde `layout_tex` (textura N×N generada en `world._ground_layout`: R tierra de sendero, G hierba de claro, B hojarasca, A grava de carretera) + barro alrededor del estanque y charcos solo en tierra.
+  - `world._details()`: hierba, helechos, setas luminosas (cian/naranja), tocones, ramas y piedras en MultiMesh por bloques de 70 m, sin colisión. `_lanterns()`: faroles cada ~14 m en los senderos (con luz solo en calidad alta). `_fireflies()`: luciérnagas por claro (solo calidad alta).
+  - Árboles: pino alto, pino ancho y árbol seco (`_multimesh_xf` para ramas); tono por árbol en `foliage.gdshader` (`tree_var` sale de la posición de la instancia).
+- [x] **Controles táctiles** (`scripts/touch.gd`): palanca izquierda flotante (moverse; al fondo corre), palanca derecha (apunta; pasado el 35 % dispara), botones E, R, ARMA y pausa. Se activan en Android o en PC con `-- --tactil`. `player.touch_mode` / `touch_aim`.
+- [x] **APK de prueba privado** (decisión de Leonardo: venta solo en PC). Renderizador `mobile` en Android, compresión ETC2/ASTC, horizontal, calidad baja por defecto (`Settings.is_mobile()`), preajuste «Android» (arm64, `com.lsdj.juegoshooter`, firma de depuración).
+- [x] Verificado: 0 errores headless; prueba táctil con ventana 13/13 (palancas, botones, ronda sin criaturas en el bosque); 68-125 FPS en PC. Exportados `build/v0.4a4.exe` y `build/v0.4a4.apk` (28,4 MB).
+- Nota para pruebas: en `--headless` los toques simulados con `Input.parse_input_event` no llegan; probar los controles táctiles con ventana.
 
 ## 0.4a3 · detalle (pedido de Leonardo tras probar v0.4a2, 2026-12-13)
 - [x] **Enemigos atascados entre muros** (no se podían matar). Causas: aparecían con un desvío de hasta 1,5 m que a veces los metía en el muro del bosque; la cabaña y la capilla son huecas pero la rejilla las marcaba enteras como bloqueadas (una criatura empujada adentro quedaba sin ruta). Arreglo: aparecen en la 2.ª fila desde el borde y el desvío solo se aplica sobre suelo libre; cabaña, capilla y torre bloquean solo sus muros/patas (`_block_wall`); vigilante en `enemy._watch_stuck`: sin ruta 1,5 s → `world.rescue_point()` (celda libre más cercana o punto de aparición); sin moverse 1,5 m en 4 s → `world.flow_step(pos, 2)`.
