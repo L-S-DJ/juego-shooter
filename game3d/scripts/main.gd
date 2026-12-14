@@ -7,6 +7,8 @@ const PlayerScript := preload("res://scripts/player.gd")
 const EnemyScript := preload("res://scripts/enemy.gd")
 const PickupScript := preload("res://scripts/pickup.gd")
 const HudScript := preload("res://scripts/hud.gd")
+const TouchScript := preload("res://scripts/touch.gd")
+const InkShader := preload("res://shaders/ink.gdshader")
 const Items := preload("res://scripts/items.gd")
 const Settings := preload("res://scripts/settings.gd")
 const MENU_SCENE := "res://scenes/menu.tscn"
@@ -25,6 +27,9 @@ var world                   # world.gd
 var player                  # player.gd
 var camera: Camera3D
 var hud                     # hud.gd
+var touch                   # touch.gd (solo con controles táctiles)
+var ink: ShaderMaterial     # pase de pantalla «dibujado»
+var _tint := Color(1, 1, 1)
 
 var wave := 0
 var intermission := 6.0
@@ -71,6 +76,7 @@ func _ready() -> void:
 	camera.global_position = _cam_pos
 	camera.look_at(player.global_position, Vector3.UP)
 	player.camera = camera
+	_setup_ink()
 
 	hud = CanvasLayer.new()
 	hud.set_script(HudScript)
@@ -85,8 +91,16 @@ func _ready() -> void:
 	Sfx.loop_2d("wind", game, -6.0)
 	Sfx.loop_2d("drone", game, -14.0)
 
+	if Settings.touch_controls():
+		touch = CanvasLayer.new()
+		touch.set_script(TouchScript)
+		touch.player = player   # antes de add_child: _ready() los necesita
+		touch.main = self
+		add_child(touch)
+
 	_initial_loot()
-	Input.mouse_mode = Input.MOUSE_MODE_CONFINED_HIDDEN
+	if not Settings.touch_controls():
+		Input.mouse_mode = Input.MOUSE_MODE_CONFINED_HIDDEN
 	hud.banner("El bosque arde. Sobreviva a las hordas.", 4.0)
 	hud.toast("Gane Brasas con cada impacto y baja. Abra zonas y compre armas con E.")
 
@@ -120,7 +134,8 @@ func _setup_input() -> void:
 	_add_action("restart", [KEY_ENTER, KEY_KP_ENTER])
 	_add_action("skip_rest", [KEY_BACKSPACE])
 	_add_action("quit", [KEY_Q])
-	_add_action("fire", [], MOUSE_BUTTON_LEFT)
+	# Con controles táctiles el disparo va en la palanca derecha (el toque no debe disparar).
+	_add_action("fire", [], 0 if Settings.touch_controls() else MOUSE_BUTTON_LEFT)
 	for i in 5:
 		_add_action("slot_%d" % (i + 1), [KEY_1 + i])
 
@@ -296,7 +311,32 @@ func _update_camera(delta: float) -> void:
 	var off := Vector3(randf_range(-1, 1), randf_range(-1, 1), randf_range(-1, 1)) * shake * 0.6
 	camera.global_position = _cam_pos + off
 	RenderingServer.global_shader_parameter_set("player_pos", player.global_position)
+	# Tinte de la zona en la que está el jugador (transición suave).
+	var z: int = world.zone_of(player.global_position)
+	if z >= 0 and ink != null:
+		_tint = _tint.lerp(world.ZONE_TINTS[z], clampf(delta * 1.5, 0.0, 1.0))
+		ink.set_shader_parameter("tint", _tint)
 	camera.look_at(_cam_pos - CAM_OFFSET + off * 0.5, Vector3.UP)
+
+
+## Pase de pantalla «dibujado»: un cuadro a pantalla completa delante de la cámara.
+## render_priority muy baja: el fuego, las partículas y los carteles se dibujan encima.
+func _setup_ink() -> void:
+	ink = ShaderMaterial.new()
+	ink.shader = InkShader
+	ink.render_priority = -100
+	if Settings.is_mobile():
+		ink.set_shader_parameter("thickness", 1.8)
+	var quad := MeshInstance3D.new()
+	var qm := QuadMesh.new()
+	qm.size = Vector2(2, 2)
+	quad.mesh = qm
+	quad.material_override = ink
+	quad.extra_cull_margin = 16384.0
+	quad.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	quad.name = "PaseTinta"
+	camera.add_child(quad)
+	quad.position = Vector3(0, 0, -1)
 
 
 func remaining() -> int:

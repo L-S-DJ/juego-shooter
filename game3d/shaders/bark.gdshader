@@ -4,7 +4,7 @@ shader_type spatial;
 uniform sampler2D bark_noise : hint_default_white, filter_linear_mipmap, repeat_enable;
 uniform sampler2D bark_normal : hint_normal, filter_linear_mipmap, repeat_enable;
 uniform vec3 col_dark : source_color = vec3(0.045, 0.035, 0.028);
-uniform vec3 col_light : source_color = vec3(0.16, 0.12, 0.085);
+uniform vec3 col_light : source_color = vec3(0.21, 0.14, 0.09);
 uniform vec3 ember_color : source_color = vec3(1.0, 0.35, 0.06);
 instance uniform float burn = 0.0;
 instance uniform float seed = 0.0;

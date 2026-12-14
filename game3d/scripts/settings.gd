@@ -10,6 +10,8 @@ static var _data: Dictionary = {}
 
 static func load_all() -> void:
 	_data = DEFAULTS.duplicate()
+	if is_mobile():
+		_data["calidad"] = "baja"
 	var cf := ConfigFile.new()
 	if cf.load(PATH) == OK:
 		for k in DEFAULTS:
@@ -38,11 +40,21 @@ static func high_quality() -> bool:
 	return value("calidad") != "baja"
 
 
+## Teléfono o tableta: controles táctiles en pantalla y calidad baja por defecto.
+static func is_mobile() -> bool:
+	return OS.has_feature("mobile") or OS.has_feature("android")
+
+
+## Controles táctiles: en móvil, o en PC con el argumento de usuario «-- --tactil» (para probar).
+static func touch_controls() -> bool:
+	return is_mobile() or OS.get_cmdline_user_args().has("--tactil")
+
+
 static func apply() -> void:
 	var vol: float = clampf(float(_data.get("volumen", 0.8)), 0.0, 1.0)
 	AudioServer.set_bus_volume_db(0, linear_to_db(maxf(vol, 0.0001)))
 	AudioServer.set_bus_mute(0, vol <= 0.001)
-	if DisplayServer.get_name() == "headless":
+	if DisplayServer.get_name() == "headless" or is_mobile():
 		return
 	var fs: bool = _data.get("pantalla_completa", false)
 	var mode := DisplayServer.window_get_mode()

@@ -114,6 +114,10 @@ func build() -> void:
 	_scatter_rocks_and_logs()
 	_fog_volumes()
 	_clearing_lights()
+	_ground_layout()
+	_details()
+	_lanterns()
+	_fireflies()
 	_reachable_from_start()
 	_spawns()
 	_points()
@@ -559,22 +563,85 @@ func _forest() -> void:
 	bush.radial_segments = 8
 	bush.rings = 4
 	# Un MultiMesh por bloque: la cámara solo dibuja (y sombrea) los bloques que ve.
-	var tree_chunks := _chunk(_tree_xf)
+	# v0.4a4: tres siluetas de árbol (pino alto, pino ancho y árbol seco) para romper la repetición.
+	var pines: Array[Transform3D] = []
+	var broad: Array[Transform3D] = []
+	var dead: Array[Transform3D] = []
+	for xf in _tree_xf:
+		var roll := rng.randf()
+		if roll < 0.62:
+			pines.append(xf)
+		elif roll < 0.88:
+			broad.append(xf)
+		else:
+			dead.append(xf)
+	var tree_chunks := _chunk(pines)
 	for key in tree_chunks:
 		var xfs: Array[Transform3D] = tree_chunks[key]
 		_multimesh(trunk, Mats.bark(), xfs, Vector3(0, 4.0, 0), 1.0)
 		for k in 3:
 			_multimesh(cones[k], Mats.foliage(), xfs, Vector3(0, 2.56 + k * 1.45, 0), 1.0)
+	var broad_cones: Array[Mesh] = []
+	for k in 5:
+		var bc := CylinderMesh.new()
+		bc.top_radius = 0.05
+		bc.bottom_radius = 2.9 - k * 0.5
+		bc.height = 1.9
+		bc.radial_segments = 10
+		bc.rings = 1
+		broad_cones.append(bc)
+	var broad_chunks := _chunk(broad)
+	for key in broad_chunks:
+		var bxs: Array[Transform3D] = broad_chunks[key]
+		_multimesh(trunk, Mats.bark(), bxs, Vector3(0, 3.0, 0), 1.0)
+		for k in 5:
+			_multimesh(broad_cones[k], Mats.foliage(), bxs, Vector3(0, 1.7 + k * 1.05, 0), 1.0)
+	var dead_trunk := CylinderMesh.new()
+	dead_trunk.top_radius = 0.06
+	dead_trunk.bottom_radius = 0.36
+	dead_trunk.height = 6.5
+	dead_trunk.radial_segments = 7
+	var branch := CylinderMesh.new()
+	branch.top_radius = 0.02
+	branch.bottom_radius = 0.09
+	branch.height = 2.2
+	branch.radial_segments = 5
+	var dead_chunks := _chunk(dead)
+	for key in dead_chunks:
+		var dxs: Array[Transform3D] = dead_chunks[key]
+		_multimesh(dead_trunk, Mats.bark(), dxs, Vector3(0, 3.25, 0), 1.0)
+		for k in 4:
+			var ang := float(k) * 1.7
+			var tilt := 0.75 + 0.15 * float(k % 2)
+			var br_basis := Basis(Vector3.UP, ang) * Basis(Vector3(0, 0, 1), tilt)
+			var local := Transform3D(br_basis, Vector3(0, 2.8 + k * 0.85, 0) + br_basis * Vector3(0, 1.1, 0))
+			_multimesh_xf(branch, Mats.bark(), dxs, local, true)
 	var bush_chunks := _chunk(_bush_xf)
 	for key in bush_chunks:
 		var bxfs: Array[Transform3D] = bush_chunks[key]
 		_multimesh(bush, Mats.foliage(), bxfs, Vector3.ZERO, 1.0, false)
 
 
-func _chunk(xfs: Array[Transform3D]) -> Dictionary:
+## Como _multimesh, pero cada instancia lleva además una transformación local (ramas giradas).
+func _multimesh_xf(mesh: Mesh, mat: Material, xfs: Array[Transform3D], local: Transform3D, shadows: bool) -> void:
+	var mm := MultiMesh.new()
+	mm.transform_format = MultiMesh.TRANSFORM_3D
+	mm.mesh = mesh
+	mm.instance_count = xfs.size()
+	for i in xfs.size():
+		mm.set_instance_transform(i, xfs[i] * local)
+	var mmi := MultiMeshInstance3D.new()
+	mmi.multimesh = mm
+	mmi.material_override = mat
+	if not shadows:
+		mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(mmi)
+
+
+func _chunk(xfs: Array[Transform3D], size: float = FOREST_CHUNK) -> Dictionary:
 	var out := {}
 	for xf in xfs:
-		var key := Vector2i(int(floor(xf.origin.x / FOREST_CHUNK)), int(floor(xf.origin.z / FOREST_CHUNK)))
+		var key := Vector2i(int(floor(xf.origin.x / size)), int(floor(xf.origin.z / size)))
 		if not out.has(key):
 			var arr: Array[Transform3D] = []
 			out[key] = arr
@@ -1768,3 +1835,293 @@ func _graves(c: Vector3) -> void:
 		body.position = p
 		body.rotation = Vector3(rng.randf_range(-0.12, 0.12), rng.randf_range(-0.4, 0.4), rng.randf_range(-0.12, 0.12))
 		placed += 1
+
+
+# ------------------------------------------------------------------ v0.4a4: estilo «pintado + realista»
+## Tinte de color de cada zona (lo aplica el pase de tinta de la cámara, ink.gdshader).
+const ZONE_TINTS := [
+	Color(1.0, 0.86, 0.62),   # Claro inicial: cálido, fogata
+	Color(0.92, 0.95, 0.7),   # Sendero: verde musgo
+	Color(1.0, 0.8, 0.55),    # Campamento: madera y faroles
+	Color(0.62, 0.82, 1.0),   # Orilla: azulada
+	Color(0.85, 0.8, 0.75),   # Carretera: gris con naranja
+	Color(1.0, 0.75, 0.55),   # Cabaña: ámbar
+	Color(0.65, 1.0, 0.75),   # Cementerio: verde espectral
+	Color(0.9, 0.9, 0.75),    # Atajo
+]
+
+
+## Pinta el suelo según el trazado: tierra en senderos, hierba en claros, hojarasca en el bosque
+## y grava en la carretera. Se guarda en una textura de N×N que lee ground.gdshader.
+func _ground_layout() -> void:
+	var img := Image.create(N, N, false, Image.FORMAT_RGBA8)
+	var road: Array = paths[2][2]
+	var road_half: float = float(paths[2][1]) * 0.5
+	for c in N * N:
+		var cc := cell_center(c)
+		var p := Vector2(cc.x, cc.z)
+		var r := 0.0
+		var g := 0.0
+		var b := 0.0
+		var a := 0.0
+		if walk[c] == 0:
+			b = 1.0
+		else:
+			var in_clear := false
+			for cl in clearings:
+				var dd: float = p.distance_to(cl[0]) / float(cl[1])
+				if dd < 1.0:
+					in_clear = true
+					g = 1.0
+					r = maxf(r, (1.0 - smoothstep(0.15, 0.45, dd)) * 0.75)   # centro pisoteado
+			if not in_clear:
+				r = 1.0
+				if _dist_poly(p, road) < road_half:
+					a = 1.0
+					r = 0.25
+			if _edge_depth_inside(c) == 1:
+				b = 0.6
+				g *= 0.7
+		img.set_pixel(c % N, c / N, Color(r, g, b, a))
+	img.resize(N * 2, N * 2, Image.INTERPOLATE_BILINEAR)
+	var m := Mats.ground()
+	m.set_shader_parameter("layout_tex", ImageTexture.create_from_image(img))
+	m.set_shader_parameter("map_half", HALF)
+	m.set_shader_parameter("pond_pos", POND_POS)
+	m.set_shader_parameter("pond_r", POND_R)
+
+
+func _veg_mat() -> StandardMaterial3D:
+	var m := Mats.flat("veg", Color(1, 1, 1), 0.85, 0.0)
+	m.vertex_color_use_as_albedo = true
+	m.cull_mode = BaseMaterial3D.CULL_DISABLED
+	m.backlight_enabled = true
+	m.backlight = Color(0.12, 0.16, 0.05)
+	return m
+
+
+## Mata de hierba: hojas finas en abanico, base oscura y punta clara (degradado pintado).
+func _tuft_mesh() -> ArrayMesh:
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	for i in 7:
+		var a := TAU * float(i) / 7.0 + rng.randf_range(-0.3, 0.3)
+		var out := Vector3(cos(a), 0, sin(a))
+		var side := Vector3(-sin(a), 0, cos(a)) * 0.045
+		var h := rng.randf_range(0.3, 0.55)
+		var base := out * 0.05
+		st.set_normal(Vector3.UP)
+		st.set_color(Color(0.04, 0.07, 0.025))
+		st.add_vertex(base - side)
+		st.set_color(Color(0.04, 0.07, 0.025))
+		st.add_vertex(base + side)
+		st.set_color(Color(0.36, 0.46, 0.13))
+		st.add_vertex(base + out * rng.randf_range(0.08, 0.22) + Vector3(0, h, 0))
+	return st.commit()
+
+
+## Helecho: frondas en forma de rombo que se curvan hacia fuera.
+func _fern_mesh() -> ArrayMesh:
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	for i in 8:
+		var a := TAU * float(i) / 8.0 + rng.randf_range(-0.2, 0.2)
+		var out := Vector3(cos(a), 0, sin(a))
+		var side := Vector3(-sin(a), 0, cos(a))
+		var ln := rng.randf_range(0.7, 1.1)
+		var base := Vector3(0, 0.05, 0)
+		var mid := out * ln * 0.5 + Vector3(0, 0.42, 0)
+		var tip := out * ln + Vector3(0, 0.18, 0)
+		var dark := Color(0.03, 0.06, 0.025)
+		var light := Color(0.2, 0.32, 0.08)
+		for tri in [[base, mid - side * 0.16, tip], [base, tip, mid + side * 0.16]]:
+			for k in 3:
+				st.set_normal(Vector3.UP)
+				st.set_color(dark if k == 0 else light)
+				st.add_vertex(tri[k])
+	return st.commit()
+
+
+## Detalle pequeño repartido por el mapa (sin colisión): hierba, helechos, setas que brillan,
+## tocones, ramas y piedras. En calidad baja hay menos y sin sombras.
+func _details() -> void:
+	var hq := Settings.high_quality()
+	var amount := 1.0 if hq else 0.4
+	var tufts: Array[Transform3D] = []
+	var ferns: Array[Transform3D] = []
+	var stems: Array[Transform3D] = []
+	var caps_a: Array[Transform3D] = []
+	var caps_b: Array[Transform3D] = []
+	var stumps: Array[Transform3D] = []
+	var twigs: Array[Transform3D] = []
+	var pebbles: Array[Transform3D] = []
+	for c in N * N:
+		var cc := cell_center(c)
+		if walk[c] == 1:
+			if blocked[c] == 1:
+				continue
+			var edge := _edge_depth_inside(c) == 1
+			var z := cell_zone[c]
+			var in_clear := false
+			for cl in clearings:
+				if Vector2(cc.x, cc.z).distance_to(cl[0]) < float(cl[1]) * 0.85:
+					in_clear = true
+			# hierba: mucha en los bordes y en los claros, poca en los senderos
+			var tp := (0.9 if edge else (0.45 if in_clear else 0.12)) * amount
+			if z == 4 and not edge:
+				tp = 0.0   # carretera
+			var n_t := int(tp * 3.0 + rng.randf())
+			for i in n_t:
+				var p := cc + Vector3(rng.randf_range(-0.75, 0.75), 0, rng.randf_range(-0.75, 0.75))
+				var s := rng.randf_range(0.7, 1.4)
+				tufts.append(Transform3D(Basis(Vector3.UP, rng.randf() * TAU).scaled(Vector3(s, s * rng.randf_range(0.8, 1.3), s)), p))
+			if not edge and not in_clear and rng.randf() < 0.18 * amount:
+				var ps := rng.randf_range(0.08, 0.2)
+				pebbles.append(Transform3D(Basis(Vector3.UP, rng.randf() * TAU).scaled(Vector3(ps * 1.3, ps * 0.6, ps)), cc + Vector3(rng.randf_range(-0.7, 0.7), 0.02, rng.randf_range(-0.7, 0.7))))
+			if rng.randf() < 0.05 * amount:
+				var tl := rng.randf_range(0.6, 1.4)
+				twigs.append(Transform3D(Basis(Vector3.UP, rng.randf() * TAU) * Basis(Vector3.FORWARD, PI * 0.5).scaled(Vector3(1, tl, 1)), cc + Vector3(rng.randf_range(-0.6, 0.6), 0.04, rng.randf_range(-0.6, 0.6))))
+		else:
+			var d := _edge_depth(c, 2)
+			if d > 2:
+				continue
+			if rng.randf() < (0.55 if d == 1 else 0.3) * amount:
+				var fs := rng.randf_range(0.8, 1.5)
+				ferns.append(Transform3D(Basis(Vector3.UP, rng.randf() * TAU).scaled(Vector3.ONE * fs), cc + Vector3(rng.randf_range(-0.6, 0.6), 0, rng.randf_range(-0.6, 0.6))))
+			if d == 1 and rng.randf() < 0.05:
+				var ss := rng.randf_range(0.7, 1.3)
+				stumps.append(Transform3D(Basis(Vector3.UP, rng.randf() * TAU).scaled(Vector3(ss, ss * rng.randf_range(0.6, 1.2), ss)), cc + Vector3(0, 0.3 * ss, 0)))
+			if d == 1 and rng.randf() < 0.07 * amount:
+				# grupo de 2-4 setas luminosas
+				var glow_a := rng.randf() < 0.65
+				for k in rng.randi_range(2, 4):
+					var ms := rng.randf_range(0.6, 1.4)
+					var mp := cc + Vector3(rng.randf_range(-0.5, 0.5), 0, rng.randf_range(-0.5, 0.5))
+					stems.append(Transform3D(Basis().scaled(Vector3(ms, ms, ms)), mp + Vector3(0, 0.09 * ms, 0)))
+					var cap_xf := Transform3D(Basis(Vector3(1, 0, 0), rng.randf_range(-0.2, 0.2)).scaled(Vector3(ms, ms, ms)), mp + Vector3(0, 0.18 * ms, 0))
+					if glow_a:
+						caps_a.append(cap_xf)
+					else:
+						caps_b.append(cap_xf)
+
+	var veg := _veg_mat()
+	_detail_mm(_tuft_mesh(), veg, tufts, false)
+	_detail_mm(_fern_mesh(), veg, ferns, hq)
+	var stem := CylinderMesh.new()
+	stem.top_radius = 0.025
+	stem.bottom_radius = 0.035
+	stem.height = 0.18
+	stem.radial_segments = 6
+	_detail_mm(stem, Mats.flat("mush_stem", Color(0.75, 0.72, 0.62), 0.7, 0.0), stems, false)
+	var cap := SphereMesh.new()
+	cap.radius = 0.1
+	cap.height = 0.1
+	cap.is_hemisphere = true
+	cap.radial_segments = 10
+	cap.rings = 3
+	_detail_mm(cap, Mats.flat("mush_cyan", Color(0.1, 0.5, 0.5), 0.5, 0.0, Color(0.2, 1.0, 0.85), 2.2), caps_a, false)
+	_detail_mm(cap, Mats.flat("mush_orange", Color(0.6, 0.25, 0.05), 0.5, 0.0, Color(1.0, 0.45, 0.1), 2.0), caps_b, false)
+	var stump := CylinderMesh.new()
+	stump.top_radius = 0.38
+	stump.bottom_radius = 0.48
+	stump.height = 0.6
+	stump.radial_segments = 9
+	_detail_mm(stump, Mats.bark(), stumps, hq)
+	var twig := CylinderMesh.new()
+	twig.top_radius = 0.02
+	twig.bottom_radius = 0.04
+	twig.height = 1.0
+	twig.radial_segments = 5
+	_detail_mm(twig, Mats.bark(), twigs, false)
+	var pebble := SphereMesh.new()
+	pebble.radius = 1.0
+	pebble.height = 2.0
+	pebble.radial_segments = 7
+	pebble.rings = 4
+	_detail_mm(pebble, Mats.rock(), pebbles, false)
+
+
+func _detail_mm(mesh: Mesh, mat: Material, xfs: Array[Transform3D], shadows: bool) -> void:
+	if xfs.is_empty():
+		return
+	# Bloques de 70 m: menos llamadas de dibujo (importante en el teléfono).
+	var chunks := _chunk(xfs, FOREST_CHUNK * 2.0)
+	for key in chunks:
+		var arr: Array[Transform3D] = chunks[key]
+		_multimesh(mesh, mat, arr, Vector3.ZERO, 1.0, shadows)
+
+
+## Faroles de aceite a lo largo de los senderos (cada ~14 m, alternando lados).
+func _lanterns() -> void:
+	var hq := Settings.high_quality()
+	var wood := Mats.bark()
+	var glass := Mats.flat("lantern", Color(0.9, 0.6, 0.25), 0.4, 0.0, Color(1.0, 0.62, 0.25), 4.0)
+	var metal := Mats.flat("lantern_metal", Color(0.08, 0.07, 0.06), 0.5, 0.7)
+	var count := 0
+	for pi in paths.size():
+		var pts: Array = paths[pi][2]
+		var half: float = float(paths[pi][1]) * 0.5
+		var side := 1.0
+		var carry := 7.0
+		for seg in pts.size() - 1:
+			var a: Vector2 = pts[seg]
+			var b: Vector2 = pts[seg + 1]
+			var length := a.distance_to(b)
+			var dir := (b - a) / length
+			var t := carry
+			while t < length:
+				var m := a + dir * t
+				var off := dir.orthogonal() * (half - 0.9) * side
+				var p := Vector3(m.x + off.x, 0, m.y + off.y)
+				side = -side
+				t += 14.0
+				if not _free_at(p, 0.0):
+					continue
+				var r := _root(p, rng.randf() * TAU)
+				_cy(r, 0.07, 0.09, 2.3, wood, Vector3(0, 1.15, 0))
+				_bx(r, Vector3(0.6, 0.06, 0.06), wood, Vector3(0.25, 2.2, 0))
+				_bx(r, Vector3(0.22, 0.3, 0.22), glass, Vector3(0.48, 1.95, 0))
+				_bx(r, Vector3(0.28, 0.05, 0.28), metal, Vector3(0.48, 2.12, 0))
+				_solid(r, Vector3(0.2, 2.3, 0.2), Vector3(0, 1.15, 0))
+				_block(p, 0.2)
+				if hq:
+					var l := OmniLight3D.new()
+					l.light_color = Color(1.0, 0.6, 0.28)
+					l.light_energy = 1.1
+					l.omni_range = 7.0
+					l.light_volumetric_fog_energy = 0.8
+					r.add_child(l)
+					l.position = Vector3(0.48, 1.9, 0)
+				count += 1
+			carry = t - length
+
+
+## Luciérnagas sobre cada claro (solo calidad alta).
+func _fireflies() -> void:
+	if not Settings.high_quality():
+		return
+	for cl in clearings:
+		var c: Vector2 = cl[0]
+		var rad: float = cl[1]
+		var p := GPUParticles3D.new()
+		p.amount = int(rad * 2.5)
+		p.lifetime = 7.0
+		p.preprocess = 7.0
+		p.visibility_aabb = AABB(Vector3(-rad, -1, -rad), Vector3(rad * 2.0, 6, rad * 2.0))
+		var pm := ParticleProcessMaterial.new()
+		pm.emission_shape = ParticleProcessMaterial.EMISSION_SHAPE_BOX
+		pm.emission_box_extents = Vector3(rad * 0.8, 1.0, rad * 0.8)
+		pm.direction = Vector3(0, 1, 0)
+		pm.spread = 180.0
+		pm.initial_velocity_min = 0.1
+		pm.initial_velocity_max = 0.5
+		pm.gravity = Vector3(0, 0.03, 0)
+		pm.turbulence_enabled = true
+		pm.turbulence_noise_strength = 0.6
+		pm.turbulence_noise_scale = 3.0
+		pm.color = Color(2.2, 2.6, 0.7)
+		pm.alpha_curve = Mats._curve([Vector2(0, 0), Vector2(0.2, 1), Vector2(0.5, 0.2), Vector2(0.7, 1), Vector2(1, 0)])
+		p.process_material = pm
+		p.draw_pass_1 = Mats.particle_draw("firefly", true, 0.12)
+		add_child(p)
+		p.position = Vector3(c.x, 1.6, c.y)

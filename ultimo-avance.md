@@ -13,7 +13,7 @@ descripcion: Estado del shooter: v0.4a3 (atascos arreglados, mapa ×3, Brasas �
 - **v0.4a3 hecha** (pedido de Leonardo tras probar v0.4a2): enemigos que se atascaban entre muros (y no se podían matar) ya no quedan atrapados; mapa con el triple de área (escala 1,75 por lado); Brasas ganadas −12 %; optimización (74-131 FPS con ventana, antes 63-69). Prueba de humo 28/28. Exportada a `build/v0.4a3.exe`.
 - Aviso: el Control inteligente de aplicaciones de Windows bloqueó la ejecución de `v0.4a.exe` en esta PC (.exe nuevo sin firmar); puede pasar lo mismo con `v0.4a2.exe`.
 - **GitHub (privado):** https://github.com/L-S-DJ/juego-shooter (rama `main`). Colaborador invitado: cremita222 (escritura; debe aceptar la invitación). `build/` no se sube (los .exe pasan de 100 MB).
-- v0.1–v0.3 siguen en `build/`. Nombre del juego: por definir. Móvil descartado.
+- v0.1–v0.3 siguen en `build/`. Nombre del juego: por definir. Venta solo en PC; el APK es una prueba privada.
 
 ## Entregas vigentes
 - `game/` · 2D (v0.1–v0.2); `game3d/` · 3D (v0.4a3); `build/` · v0.1, v0.2, v0.3, v0.4a, v0.4a2, v0.4a3

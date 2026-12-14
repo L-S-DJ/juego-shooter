@@ -14,6 +14,10 @@ instance uniform float seed = 0.0;
 // para que los árboles no tapen la acción. player_pos es un uniform global (project.godot).
 global uniform vec3 player_pos;
 varying vec3 wpos_fade;
+varying float tree_var;                // 0..1 por árbol (sale de su posición): varía el tono de la copa
+uniform vec3 tone_a : source_color = vec3(0.03, 0.075, 0.045);   // verde azulado
+uniform vec3 tone_b : source_color = vec3(0.085, 0.12, 0.035);   // verde musgo
+uniform vec3 tone_c : source_color = vec3(0.13, 0.075, 0.025);   // ocre seco
 const float BAYER[16] = float[](0.0, 8.0, 2.0, 10.0, 12.0, 4.0, 14.0, 6.0, 3.0, 11.0, 1.0, 9.0, 15.0, 7.0, 13.0, 5.0);
 
 void occlusion_fade(vec3 cam, vec2 frag) {
@@ -42,6 +46,8 @@ void vertex() {
 	VERTEX.x += s;
 	VERTEX.z += s * 0.6;
 	wpos_fade = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
+	vec2 o = MODEL_MATRIX[3].xz;
+	tree_var = fract(sin(dot(floor(o * 2.0), vec2(12.9898, 78.233))) * 43758.5453);
 }
 
 void fragment() {
@@ -49,7 +55,10 @@ void fragment() {
 	vec2 uv = UV * vec2(5.0, 3.0) + vec2(seed);
 	float n = texture(leaf_noise, uv).r;
 	float n2 = texture(leaf_noise, uv * 2.3 + vec2(0.3)).r;
-	vec3 c = mix(leaf_dark, leaf_light, n * n2 * 1.6);
+	// Tono por árbol (pintado) × detalle de hojas (realista); las puntas reciben más luz.
+	vec3 tone = tree_var < 0.6 ? mix(tone_a, tone_b, tree_var / 0.6) : mix(tone_b, tone_c, (tree_var - 0.6) / 0.4);
+	vec3 c = mix(leaf_dark, tone, 0.35 + n * n2 * 1.3);
+	c *= 0.85 + 0.35 * smoothstep(0.2, 0.9, UV.y);
 	vec3 charred = vec3(0.015, 0.012, 0.01);
 	ALBEDO = mix(c, charred, burn);
 	ROUGHNESS = 0.85;

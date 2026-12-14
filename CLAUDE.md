@@ -8,7 +8,7 @@
 - Estética inspirada en Minigore 2, Overlord y Solo Leveling. Las referencias son de inspiración visual y de mecánicas, no de copia.
 - Modo supervivencia inspirado en el modo zombis por rondas de Call of Duty y en Minigore 2 (decisión de Leonardo, 2026-12-13): son inspiración de mecánicas, no se añaden a la lista de marcas prohibidas.
 - Nombre del juego: **por definir**.
-- Plataforma móvil y Google Play: **descartados**. No mencionar en ningún documento.
+- Plataforma de venta: solo PC (Steam). Móvil y Google Play **no son plataforma de venta**. Existe un **APK de prueba privado** para que Leonardo pruebe en su teléfono (decisión de Leonardo, 2026-12-13): controles táctiles y preajuste Android en `game3d/`. No se publica ni se menciona en tienda ni marketing.
 
 ## Documentos
 - `docs/00-historia.md` · biblia narrativa, **borrador no aprobado**. Se trabaja en una sesión aparte.

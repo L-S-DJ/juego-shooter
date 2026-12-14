@@ -4,7 +4,7 @@ extends Control
 
 const Settings := preload("res://scripts/settings.gd")
 const GAME_SCENE := "res://scenes/main.tscn"
-const VERSION := "v0.4a3 · prototipo"
+const VERSION := "v0.4a4 · prototipo"
 const CONTROLS := "WASD · mover\nShift · correr\nRatón · apuntar\nClic izquierdo · disparar o usar\nR · recargar\n1-5 o rueda · elegir ranura\nE · recoger, comprar o abrir zonas\nG · soltar · Tab · inventario\nRetroceso · saltar el descanso\nEsc · pausa"
 
 ## Mapas del modo supervivencia; los que no tienen escena aún aparecen como «Próximamente».

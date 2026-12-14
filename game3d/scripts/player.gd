@@ -37,6 +37,8 @@ var search_t := 0.0
 var search_total := 1.5
 var _search_b: Dictionary = {}
 var aim_point := Vector3.ZERO
+var touch_mode := false                 # controles táctiles (touch.gd fija touch_aim)
+var touch_aim := Vector2.ZERO           # dirección de la palanca derecha (x, z)
 
 var camera: Camera3D
 var main                               # main.gd
@@ -301,6 +303,16 @@ func _physics_process(delta: float) -> void:
 
 func _update_aim() -> void:
 	if camera == null:
+		return
+	if touch_mode:
+		# Palanca derecha: apunta en esa dirección; si se suelta, mira hacia donde camina.
+		var d := touch_aim
+		if d.length() < 0.15:
+			d = Vector2(velocity.x, velocity.z)
+			if d.length() < 0.5:
+				return
+		d = d.normalized()
+		aim_point = Vector3(global_position.x + d.x * 8.0, 1.15, global_position.z + d.y * 8.0)
 		return
 	var mp := get_viewport().get_mouse_position()
 	var from := camera.project_ray_origin(mp)
