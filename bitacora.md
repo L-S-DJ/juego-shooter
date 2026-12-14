@@ -8,6 +8,11 @@ descripcion: Historia de juego-shooter; la entrada más nueva arriba. Solo se a�
 
 Entrada nueva arriba. Estado actual: [[juego-shooter/ultimo-avance|último avance]].
 
+## 2026-12-14 15:45 · claude-code (Opus 5.5) · v0.4c aliados y mejoras de armas
+- OK de Leonardo al plan brief-05 parte B: mesa de armero (5 mejoras, nivel de arma), munición especial (incendiaria, hielo, perforante), aliados tras cada jefe (4 papeles, inventario, derribado y levantar) y baliza de refuerzo (tope 5).
+- Verificación: 31/31 nuevas + 21/21, 14/14, 3/3, 60/60. Export `v0.4c.exe` y `v0.4c.apk`, APK por Tailscale (solo red privada).
+- Costo: una sesión de Claude Code, sin gastos externos.
+
 ## 2026-12-14 11:55 · claude-code (Opus 5.5) · plan v0.5 (brief-05)
 - Plan sin código: diagnóstico y 4 caminos para el arte (recomendado híbrido), dirección de enemigos (desmembramiento, bulbo con mecha por contacto, bruto con furia) y protagonista robot; feed de comunidad, cooperativo y mods en la hoja de ruta.
 - Aliados (tras jefe y comprables, tope 5), mesa de armero y munición especial: planificados en fases 0.4c1-0.4c4; esperan OK de Leonardo.

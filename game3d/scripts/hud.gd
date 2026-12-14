@@ -44,6 +44,12 @@ var _boss_box: VBoxContainer
 var _boss_lbl: Label
 var _boss_bar: ProgressBar
 var _right_box: Control
+var _shop_panel: PanelContainer
+var _shop_title: Label
+var _shop_sub: Label
+var _shop_rows: VBoxContainer
+var _ally_box: VBoxContainer
+var _ally_n := -1
 
 
 func _ready() -> void:
@@ -262,11 +268,38 @@ func _ready() -> void:
 	pbox.add_child(pl)
 	_pause_panel.visible = false
 
+	# --- Tienda: mesa de armero y munición especial (v0.4c)
+	_shop_panel = _overlay_panel(root, Vector2(620, 520))
+	var sbox := VBoxContainer.new()
+	sbox.add_theme_constant_override("separation", 8)
+	_shop_panel.add_child(sbox)
+	_shop_title = _label(28, Color(1.0, 0.75, 0.45))
+	_shop_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	sbox.add_child(_shop_title)
+	_shop_sub = _label(16, Color(0.85, 0.85, 0.85))
+	_shop_sub.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	sbox.add_child(_shop_sub)
+	_shop_rows = VBoxContainer.new()
+	_shop_rows.add_theme_constant_override("separation", 6)
+	sbox.add_child(_shop_rows)
+	sbox.add_child(_button("Cerrar (Esc)", func() -> void: main.close_shop()))
+	_shop_panel.visible = false
+
+	# --- Aliados: fichas bajo la salud (v0.4c3)
+	_ally_box = VBoxContainer.new()
+	_ally_box.add_theme_constant_override("separation", 3)
+	_ally_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_place(_ally_box, 0.0, 1.0, 24, -300, 260, 200)
+	_ally_box.alignment = BoxContainer.ALIGNMENT_END
+	root.add_child(_ally_box)
+
 
 ## Táctil (v0.4a5): las esquinas de abajo quedan libres para las palancas. Salud y escudo
 ## suben arriba a la izquierda (junto a la pausa) y munición y ranuras van abajo al centro.
 func set_touch_layout() -> void:
 	_place(_vitals, 0.0, 0.0, 96, 14, 300, 70)
+	_place(_ally_box, 0.0, 0.0, 96, 90, 240, 200)
+	_ally_box.alignment = BoxContainer.ALIGNMENT_BEGIN
 	_place(_right_box, 0.5, 1.0, -230, -172, 460, 162)
 
 
@@ -420,6 +453,7 @@ func _process(delta: float) -> void:
 		else:
 			_wave_sub.text = "Enemigos restantes: %d" % main.remaining()
 		_score_lbl.text = "Bajas: %d\nPuntos: %d\nFPS: %d" % [main.kills, main.score, Engine.get_frames_per_second()]
+		_update_allies()
 		var bs = main.boss
 		var show_boss: bool = bs != null and is_instance_valid(bs) and not bs.dead
 		_boss_box.visible = show_boss
@@ -441,10 +475,15 @@ func _process(delta: float) -> void:
 		reserves += "%s: %d\n" % [Items.AMMO_NAMES[k], player.ammo[k]]
 	_reserve_lbl.text = reserves
 	if not it.is_empty() and it["kind"] == "weapon":
-		var w: Dictionary = Items.WEAPONS[it["id"]]
+		var w: Dictionary = Items.wstats(it)
 		_ammo_lbl.text = ("%d / ∞" % it["mag"]) if w.get("infinite", false) else ("%d / %d" % [it["mag"], player.ammo[w["ammo"]]])
 		_ammo_lbl.add_theme_color_override("font_color", Color(1, 0.35, 0.3) if it["mag"] == 0 else Color.WHITE)
-		_ammo_type.text = "%s · %s · Munición %s" % [w["name"], Items.RARITY_NAMES[it["rarity"]], Items.AMMO_NAMES[w["ammo"]].to_lower()]
+		var extra := ""
+		if Items.weapon_level(it) > 0:
+			extra += " · Nv %d" % Items.weapon_level(it)
+		if it.get("special", "") != "":
+			extra += " · " + Items.SPECIALS[it["special"]]["name"]
+		_ammo_type.text = "%s · %s%s · Munición %s" % [w["name"], Items.RARITY_NAMES[it["rarity"]], extra, Items.AMMO_NAMES[w["ammo"]].to_lower()]
 	elif not it.is_empty():
 		_ammo_lbl.text = "x%d" % it["count"]
 		_ammo_lbl.add_theme_color_override("font_color", Color.WHITE)
@@ -461,7 +500,7 @@ func _process(delta: float) -> void:
 		_slot_panels[i].add_theme_stylebox_override("panel", _flat(bg, Color.WHITE if sel else col.darkened(0.2), 3 if sel else 1, 6))
 		_slot_panels[i].scale = Vector2.ONE * (1.08 if sel else 1.0)
 		_slot_panels[i].pivot_offset = Vector2(40, 80)
-		_slot_names[i].text = Items.item_name(s)
+		_slot_names[i].text = Items.item_name(s) + ((" Nv%d" % Items.weapon_level(s)) if not s.is_empty() and s["kind"] == "weapon" and Items.weapon_level(s) > 0 else "")
 		if s.is_empty():
 			_slot_counts[i].text = ""
 		elif s["kind"] == "weapon":
@@ -475,7 +514,7 @@ func _process(delta: float) -> void:
 		_action_bar.value = player.reload_t
 		_action_bar.visible = true
 	elif player.searching:
-		_action_lbl.text = "Registrando…"
+		_action_lbl.text = "Levantando aliado…" if player.get("_search_b").get("type", "") == "ally" else "Registrando…"
 		_action_bar.max_value = player.search_total
 		_action_bar.value = player.search_t
 		_action_bar.visible = true
@@ -510,6 +549,72 @@ func _process(delta: float) -> void:
 		_inv_text.text = _inventory_text()
 
 
+## Tienda (v0.4c): filas {text, button, enabled, cb, color?}.
+func show_shop(title: String, sub: String, rows: Array) -> void:
+	_shop_title.text = title
+	_shop_sub.text = sub
+	for c in _shop_rows.get_children():
+		c.queue_free()
+	for r in rows:
+		var hb := HBoxContainer.new()
+		hb.add_theme_constant_override("separation", 10)
+		var l := _label(16, r.get("color", Color(0.95, 0.92, 0.85)))
+		l.text = r["text"]
+		l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		hb.add_child(l)
+		var b := _button(r["button"], r["cb"])
+		b.custom_minimum_size = Vector2(170, 52)
+		b.disabled = not r["enabled"]
+		hb.add_child(b)
+		_shop_rows.add_child(hb)
+	_shop_panel.visible = true
+
+
+func hide_shop() -> void:
+	_shop_panel.visible = false
+
+
+func _update_allies() -> void:
+	var list: Array = main.allies
+	if list.size() != _ally_n:
+		_ally_n = list.size()
+		for c in _ally_box.get_children():
+			c.queue_free()
+		for a in list:
+			var card := VBoxContainer.new()
+			card.add_theme_constant_override("separation", 1)
+			var nm := _label(13, a.ROLES[a.role]["color"])
+			card.add_child(nm)
+			for col in [Color(0.25, 0.6, 1.0), Color(0.3, 0.85, 0.35)]:
+				var pb := ProgressBar.new()
+				pb.custom_minimum_size = Vector2(200, 6)
+				pb.show_percentage = false
+				pb.add_theme_stylebox_override("background", _flat(Color(0, 0, 0, 0.6)))
+				pb.add_theme_stylebox_override("fill", _flat(col))
+				card.add_child(pb)
+			_ally_box.add_child(card)
+	var cards := _ally_box.get_children()
+	for i in mini(cards.size(), list.size()):
+		var a = list[i]
+		if not is_instance_valid(a):
+			continue
+		var card: Node = cards[i]
+		if card.is_queued_for_deletion():
+			continue
+		var nm: Label = card.get_child(0)
+		var inv_n := 0
+		for s in a.inv:
+			if not (s as Dictionary).is_empty():
+				inv_n += int(s["count"])
+		nm.text = ("%s · DERRIBADO %d s" % [a.role_name(), ceili(a.down_t)]) if a.downed else ("%s · objetos: %d" % [a.role_name(), inv_n])
+		var sb: ProgressBar = card.get_child(1)
+		var hb: ProgressBar = card.get_child(2)
+		sb.max_value = a.max_shield
+		sb.value = a.shield
+		hb.max_value = a.max_hp
+		hb.value = a.hp
+
+
 func _inventory_text() -> String:
 	var t := "[center][b][font_size=24]INVENTARIO[/font_size][/b][/center]\n\n"
 	for i in 5:
@@ -520,7 +625,7 @@ func _inventory_text() -> String:
 			continue
 		var col := Items.item_color(s).to_html(false)
 		if s["kind"] == "weapon":
-			var w: Dictionary = Items.WEAPONS[s["id"]]
+			var w: Dictionary = Items.wstats(s)
 			var dmg: float = w["damage"] * Items.RARITY_DAMAGE[s["rarity"]]
 			t += "%s%d · [color=#%s]%s (%s)[/color] — daño %d%s · crítico %d %% · cargador %d/%d\n" % [mark, i + 1, col, w["name"], Items.RARITY_NAMES[s["rarity"]], int(dmg), (" x%d" % w["pellets"]) if w["pellets"] > 1 else "", int(round(Items.crit_chance(s["rarity"]) * 100.0)), s["mag"], w["mag"]]
 		else:

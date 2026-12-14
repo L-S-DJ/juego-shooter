@@ -7,7 +7,7 @@ extends Control
 const Settings := preload("res://scripts/settings.gd")
 const WorldScript := preload("res://scripts/world.gd")
 const GAME_SCENE := "res://scenes/main.tscn"
-const VERSION := "v0.4a7 · prototipo"
+const VERSION := "v0.4c · prototipo"
 const CONTROLS := "WASD · mover\nShift · correr\nRatón · apuntar\nClic izquierdo · disparar o usar\nR · recargar\n1-5 o rueda · elegir ranura\nE · recoger, comprar o abrir zonas\nG · tirar el objeto de la ranura · Tab · inventario\nRetroceso · saltar el descanso\nEsc · pausa"
 const CONTROLS_TOUCH := "Palanca izquierda · moverse (al fondo, correr)\nPalanca derecha · apuntar y disparar\nDisparo automático: solo mientras se mueve\ncon la palanca izquierda (se puede apagar)\nE · recoger, comprar · R · recargar\nToque una ranura para elegirla · TIRAR · soltarla\nARMA · siguiente ranura · II · pausa"
 

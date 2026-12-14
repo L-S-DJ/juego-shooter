@@ -241,6 +241,7 @@ func start_search(b: Dictionary) -> void:
 	_cancel_actions()
 	searching = true
 	search_t = 0.0
+	search_total = float(b.get("time", 1.5))
 	_search_b = b
 
 
@@ -304,6 +305,7 @@ func _physics_process(delta: float) -> void:
 	_update_search(delta)
 	_update_fire()
 	_update_nearest_pickup()
+	_update_laser()
 	_muzzle_light.light_energy = maxf(_muzzle_light.light_energy - delta * 60.0, 0.0)
 
 
@@ -404,7 +406,7 @@ func _update_fire() -> void:
 		if just:
 			start_use()
 		return
-	var w: Dictionary = Items.WEAPONS[it["id"]]
+	var w: Dictionary = Items.wstats(it)
 	# En táctil, mantener el dedo repite el disparo también con armas semiautomáticas.
 	if not w["auto"] and not just and not touch_mode:
 		return
@@ -439,6 +441,7 @@ func _shoot(it: Dictionary, w: Dictionary) -> void:
 	var hit_enemies: Array = []
 	var pierce: int = int(w.get("pierce", 0))
 	var blast: float = float(w.get("explode", 0.0))
+	var special: String = w.get("special", "")
 	for p in int(w["pellets"]):
 		var spread := deg_to_rad(randf_range(-w["spread"], w["spread"]) * moving_pen)
 		var d := aim_dir.rotated(Vector3.UP, spread)
@@ -461,7 +464,10 @@ func _shoot(it: Dictionary, w: Dictionary) -> void:
 				if col.get("last_crit") != null:
 					col.set("last_crit", crit)
 					crit_hit = crit_hit or crit
-				col.take_damage(dmg, global_position)
+				var hd := dmg * (1.15 if special == "perforante" and col.get("is_boss") == true else 1.0)
+				col.take_damage(hd, global_position)
+				if special != "" and col.has_method("apply_status"):
+					col.apply_status(special, hd)
 				if not hit_enemies.has(col):
 					hit_enemies.append(col)
 				Sfx.play("hit", end, -6.0, 0.2)
@@ -475,7 +481,7 @@ func _shoot(it: Dictionary, w: Dictionary) -> void:
 					Mats.burst(get_parent(), end, Color(1.0, 0.7, 0.3), 6, 3.0, 0.1)
 				break
 		if blast > 0.0:
-			_explode_at(end - d * 0.3, dmg, blast, crit, hit_enemies)
+			_explode_at(end - d * 0.3, dmg, blast, crit, hit_enemies, special)
 		_tracer(origin, end)
 	if crit_hit:
 		Sfx.play("crit", null, -3.0, 0.05)
@@ -489,7 +495,7 @@ func _shoot(it: Dictionary, w: Dictionary) -> void:
 
 
 ## Lanzagranadas: daña a todas las criaturas dentro del radio (no al jugador).
-func _explode_at(pos: Vector3, dmg: float, radius: float, crit: bool, hit_enemies: Array) -> void:
+func _explode_at(pos: Vector3, dmg: float, radius: float, crit: bool, hit_enemies: Array, special: String = "") -> void:
 	Sfx.play("shotgun", pos, 4.0, 0.1)
 	Mats.burst(get_parent(), pos + Vector3(0, 0.5, 0), Color(1.0, 0.55, 0.15), 40, 8.0, 0.3)
 	Mats.burst(get_parent(), pos + Vector3(0, 0.5, 0), Color(0.15, 0.12, 0.1), 20, 3.0, 0.5, false)
@@ -506,9 +512,52 @@ func _explode_at(pos: Vector3, dmg: float, radius: float, crit: bool, hit_enemie
 		if e.get("last_crit") != null:
 			e.set("last_crit", crit)
 		e.take_damage(dmg * f, pos)
+		if special != "" and e.has_method("apply_status"):
+			e.apply_status(special, dmg * f)
 		main.damage_number(e.global_position + Vector3(0, 1.2, 0), dmg * f, crit)
 		if not hit_enemies.has(e):
 			hit_enemies.append(e)
+
+
+## v0.4c1 · Mira láser (mejora de la mesa de armero): línea fina verde del arma hasta el primer obstáculo.
+var _laser: MeshInstance3D
+
+
+func _update_laser() -> void:
+	var it := current_weapon()
+	var on := not it.is_empty() and Items.mod_level(it, "laser") > 0 and not dead
+	if _laser == null:
+		if not on:
+			return
+		_laser = MeshInstance3D.new()
+		var bm := BoxMesh.new()
+		bm.size = Vector3(0.025, 0.025, 1.0)
+		_laser.mesh = bm
+		var m := StandardMaterial3D.new()
+		m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		m.albedo_color = Color(0.3, 1.0, 0.45, 0.55)
+		_laser.material_override = m
+		_laser.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		_laser.top_level = true
+		add_child(_laser)
+	_laser.visible = on
+	if not on:
+		return
+	var a := _muzzle.global_position
+	var d := aim_point - a
+	d.y = 0.0
+	if d.length() < 0.05:
+		_laser.visible = false
+		return
+	d = d.normalized()
+	var b := a + d * 22.0
+	var q := PhysicsRayQueryParameters3D.create(a, b, 1 | 4, [get_rid()])
+	var res := get_world_3d().direct_space_state.intersect_ray(q)
+	if not res.is_empty():
+		b = res["position"]
+	var ln := maxf(a.distance_to(b), 0.05)
+	_laser.global_transform = Transform3D(Basis.looking_at(d, Vector3.UP) * Basis.from_scale(Vector3(1, 1, ln)), a + d * ln * 0.5)
 
 
 func _tracer(a: Vector3, b: Vector3) -> void:
@@ -533,7 +582,7 @@ func start_reload() -> void:
 	var it := current_weapon()
 	if it.is_empty() or reloading:
 		return
-	var w: Dictionary = Items.WEAPONS[it["id"]]
+	var w: Dictionary = Items.wstats(it)
 	if it["mag"] >= w["mag"]:
 		return
 	if ammo[w["ammo"]] <= 0 and not w.get("infinite", false):
@@ -555,7 +604,7 @@ func _update_reload(delta: float) -> void:
 		var it := current_weapon()
 		if it.is_empty():
 			return
-		var w: Dictionary = Items.WEAPONS[it["id"]]
+		var w: Dictionary = Items.wstats(it)
 		var need: int = w["mag"] - it["mag"]
 		if w.get("infinite", false):
 			it["mag"] += need
@@ -624,6 +673,8 @@ func _update_nearest_pickup() -> void:
 	if main != null and main.world != null:
 		var bbest := 2.6
 		for b in main.world.buyables:
+			if not b.get("active", true):
+				continue
 			var db: float = (b["pos"] as Vector3).distance_to(global_position)
 			if db < bbest:
 				bbest = db
@@ -664,7 +715,7 @@ func refill_all() -> bool:
 	for s in slots:
 		if s.is_empty() or s["kind"] != "weapon":
 			continue
-		var w: Dictionary = Items.WEAPONS[s["id"]]
+		var w: Dictionary = Items.wstats(s)
 		if w.get("infinite", false):
 			continue
 		if s["mag"] < w["mag"] or ammo[w["ammo"]] < Items.AMMO_MAX:
@@ -677,7 +728,7 @@ func refill_all() -> bool:
 ## Munición de pared: llena el cargador y suma 4 cargadores a la reserva.
 func refill_weapon(slot_i: int) -> void:
 	var it: Dictionary = slots[slot_i]
-	var w: Dictionary = Items.WEAPONS[it["id"]]
+	var w: Dictionary = Items.wstats(it)
 	it["mag"] = w["mag"]
 	ammo[w["ammo"]] = mini(ammo[w["ammo"]] + int(w["mag"]) * 4, Items.AMMO_MAX)
 

@@ -6,7 +6,7 @@ descripcion: Plan v0.5 (sin código): arte propio con desmembramiento, enemigos 
 ---
 # v0.5 · Plan de arte, aliados y mejoras de armas
 
-**Estado: plan, sin código.** Pedido de Leonardo del 2026-12-14. Parte de v0.4a7 (`game3d/`).
+**Estado:** parte B **hecha** en v0.4c (OK de Leonardo del 2026-12-14, decisiones B.6 según la recomendación); partes A y C siguen como plan. Detalle en [[juego-shooter/docs/avance-04|avance-04]].
 La **parte B** (aliados y mejoras) se empieza solo con el OK de Leonardo. La **parte A** (arte) y la **parte C** (comunidad, cooperativo y mods) quedan en la hoja de ruta, sin fecha.
 
 ## Regla de inspiración (pendiente de confirmar)
@@ -138,3 +138,4 @@ El salto (0.4b) sigue pendiente. Se propone dejarlo **después** de 0.4c, salvo 
 - ⬆️ [[juego-shooter/docs/_indice|docs]]
 - 🏠 [[Inicio]]
 <!-- orden-vault:fin -->
+

@@ -78,6 +78,51 @@ const WEAPONS := {
 const MICRO_WEAPONS := ["revolver", "auto_shotgun", "lmg", "sniper", "grenade"]
 const MICRO_WEAPON_PRICES := {"revolver": 1250, "auto_shotgun": 2500, "lmg": 3000, "sniper": 3500, "grenade": 4500}
 
+## v0.4c1 · Mesa de armero: mejoras por arma (cada nivel sube 1 el nivel del arma).
+const MODS := {
+	"mag": {"name": "Cargador ampliado", "desc": "+20 % de capacidad", "prices": [500, 1000, 1500]},
+	"reload": {"name": "Recarga rápida", "desc": "−15 % de tiempo de recarga", "prices": [500, 1000, 1500]},
+	"laser": {"name": "Mira láser", "desc": "línea de mira y −30 % de dispersión", "prices": [1000]},
+	"rate": {"name": "Cadencia", "desc": "+10 % de velocidad de disparo", "prices": [750, 1500, 2250]},
+	"dmg": {"name": "Calibre", "desc": "+10 % de daño", "prices": [750, 1500, 2250]},
+}
+## v0.4c2 · Munición especial (una por arma; comprar otra la reemplaza).
+const SPECIALS := {
+	"fuego": {"name": "Incendiaria", "desc": "quema 3 s (8 % del daño por segundo)", "price": 3000, "color": Color(1.0, 0.45, 0.1)},
+	"hielo": {"name": "Hielo", "desc": "frena −40 % 2 s; la 4.ª bala seguida congela 1 s", "price": 3500, "color": Color(0.45, 0.8, 1.0)},
+	"perforante": {"name": "Perforante", "desc": "atraviesa 2 criaturas más y +15 % contra jefes", "price": 4000, "color": Color(0.85, 0.85, 0.95)},
+}
+
+
+static func mod_level(it: Dictionary, key: String) -> int:
+	return int((it.get("mods", {}) as Dictionary).get(key, 0))
+
+
+## Nivel del arma = mejoras compradas en la mesa de armero.
+static func weapon_level(it: Dictionary) -> int:
+	var n := 0
+	for k in (it.get("mods", {}) as Dictionary):
+		n += int(it["mods"][k])
+	return n
+
+
+## Datos del arma con sus mejoras y munición especial aplicadas (copia).
+static func wstats(it: Dictionary) -> Dictionary:
+	var w: Dictionary = (WEAPONS[it["id"]] as Dictionary).duplicate()
+	w["mag"] = int(round(float(w["mag"]) * (1.0 + 0.2 * mod_level(it, "mag"))))
+	w["reload"] = float(w["reload"]) * pow(0.85, mod_level(it, "reload"))
+	w["rate"] = float(w["rate"]) / (1.0 + 0.1 * mod_level(it, "rate"))
+	w["damage"] = float(w["damage"]) * (1.0 + 0.1 * mod_level(it, "dmg"))
+	if mod_level(it, "laser") > 0:
+		w["spread"] = float(w["spread"]) * 0.7
+		w["laser"] = true
+	var sp: String = it.get("special", "")
+	w["special"] = sp
+	if sp == "perforante":
+		w["pierce"] = int(w.get("pierce", 0)) + 2
+	return w
+
+
 ## heal = salud, shield = escudo; cap = tope al que llega ese consumible.
 const CONSUMABLES := {
 	"venda": {"name": "Vendas", "heal": 15, "shield": 0, "cap": 75, "time": 2.0, "stack": 15, "pick": 5, "color": Color(0.9, 0.9, 0.85)},

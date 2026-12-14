@@ -160,6 +160,7 @@ var _bridge_list: Array[Dictionary] = []   # mapa 2: puentes que se pueden corta
 var spawn_want: Array = []                 # puntos de aparición por zona
 ## Micro secciones: {"zone", "center" (escalado), "dir" (del claro padre hacia ella), "weapon", "price"}
 var micro: Array[Dictionary] = []
+var armory_pos := Vector3.INF               # mesa de armero (v0.4c1)
 var _mr := MICRO_R                         # radio de la micro sección que se está probando
 
 var rng := RandomNumberGenerator.new()
@@ -216,6 +217,7 @@ func build() -> void:
 			_waters()
 	_decorate()
 	_decorate_micro()
+	_armory_place()
 	if map_id == 2:
 		_rock_walls()
 		_pit()
@@ -393,8 +395,102 @@ func _decorate_micro() -> void:
 		if int(m["price"]) >= 9000:
 			var hp := c - d * (R * 0.1) - side * (R * 0.1)
 			_heal_station(hp, _face(hp, c - d * 5.0))
+		if int(m["price"]) >= 6000:
+			# v0.4c2: banco de munición especial
+			var bp := wpos - side * (R * 0.45)
+			_special_bench(bp, atan2(-d.x, -d.z))
+		if int(m["price"]) >= 7500:
+			# v0.4c4: baliza para comprar aliados
+			_beacon(c - d * (R * 0.1) + side * (R * 0.22))
 		var r := _root(c, 0.0)
 		_lamp(r, Vector3(0, 3.0, 0), 1.6, 9.0)
+
+
+## v0.4c1 · Mesa de armero en el claro inicial: primer hueco libre en anillos alrededor del centro.
+func _armory_place() -> void:
+	var cl: Array = clearings[0]
+	var c: Vector2 = cl[0]
+	var r: float = cl[1]
+	for ring in [0.5, 0.65, 0.35]:
+		for i in 16:
+			var a := TAU * float(i) / 16.0 + 0.4
+			var pos := Vector3(c.x + cos(a) * r * ring, 0, c.y + sin(a) * r * ring)
+			if pos.length() > 6.0 and _free_at(pos, 2.4):
+				_armory(pos, _face(pos, Vector3(c.x, 0, c.y)))
+				return
+	push_warning("Sin sitio para la mesa de armero")
+
+
+func _armory(pos: Vector3, rot_y: float) -> void:
+	var r := _root(pos, rot_y)
+	var w := _wood()
+	var metal := Mats.flat("armory_metal", Color(0.25, 0.26, 0.28), 0.45, 0.7)
+	_bx(r, Vector3(2.2, 0.14, 1.0), w, Vector3(0, 0.95, 0))
+	for x in [-0.95, 0.95]:
+		for z in [-0.4, 0.4]:
+			_bx(r, Vector3(0.12, 0.9, 0.12), w, Vector3(x, 0.45, z))
+	_bx(r, Vector3(2.2, 1.3, 0.08), Mats.flat("toolboard", Color(0.12, 0.1, 0.08), 0.9, 0.0), Vector3(0, 1.75, -0.5))
+	_bx(r, Vector3(0.3, 0.25, 0.3), metal, Vector3(-0.7, 1.15, 0.1))          # tornillo de banco
+	_bx(r, Vector3(0.9, 0.08, 0.12), metal, Vector3(0.3, 1.06, 0.15), Vector3(0, 0.3, 0))   # cañón
+	for i in 5:
+		_bx(r, Vector3(0.06, 0.4 + 0.1 * (i % 2), 0.05), metal, Vector3(-0.8 + i * 0.4, 1.8, -0.44))
+	_lamp(r, Vector3(0, 2.6, -0.3), 1.6, 6.0)
+	var lbl := _price_label("Mesa de armero
+mejoras de armas")
+	r.add_child(lbl)
+	lbl.position = Vector3(0, 3.1, 0)
+	_solid(r, Vector3(2.2, 1.0, 1.0), Vector3(0, 0.5, 0))
+	_block_box(pos, Vector2(1.1, 0.6), rot_y)
+	var face := Vector3(sin(rot_y), 0, cos(rot_y))
+	buyables.append({"type": "armory", "pos": pos + face * 1.3, "price": 0})
+	armory_pos = pos
+
+
+## v0.4c2 · Banco de munición especial (micro secciones de 6000 o más).
+func _special_bench(pos: Vector3, rot_y: float) -> void:
+	var r := _root(pos, rot_y)
+	_bx(r, Vector3(1.4, 0.8, 0.7), Mats.flat("bench_box", Color(0.14, 0.15, 0.17), 0.6, 0.5), Vector3(0, 0.4, 0))
+	var cols := [Color(1.0, 0.45, 0.1), Color(0.45, 0.8, 1.0), Color(0.85, 0.85, 0.95)]
+	for i in 3:
+		var c: Color = cols[i]
+		_cy(r, 0.13, 0.13, 0.45, Mats.flat("canister_%d" % i, c.darkened(0.5), 0.4, 0.3, c, 2.0), Vector3(-0.42 + i * 0.42, 1.03, 0))
+	var l := OmniLight3D.new()
+	l.light_color = Color(0.8, 0.7, 1.0)
+	l.light_energy = 1.0
+	l.omni_range = 4.0
+	r.add_child(l)
+	l.position = Vector3(0, 1.6, 0.6)
+	var lbl := _price_label("Munición especial")
+	r.add_child(lbl)
+	lbl.position = Vector3(0, 2.0, 0)
+	_solid(r, Vector3(1.4, 0.8, 0.7), Vector3(0, 0.4, 0))
+	_block(pos, 0.7)
+	var face := Vector3(sin(rot_y), 0, cos(rot_y))
+	buyables.append({"type": "bench", "pos": pos + face * 1.1, "price": 0})
+
+
+## v0.4c4 · Baliza de refuerzo: compra un aliado (tope de 5).
+func _beacon(pos: Vector3) -> void:
+	var r := _root(pos, 0.0)
+	var metal := Mats.flat("beacon_metal", Color(0.2, 0.21, 0.23), 0.5, 0.6)
+	_cy(r, 0.35, 0.45, 0.3, metal, Vector3(0, 0.15, 0))
+	_cy(r, 0.08, 0.1, 2.0, metal, Vector3(0, 1.3, 0))
+	var bulb := _bx(r, Vector3(0.3, 0.3, 0.3), Mats.flat("beacon_light", Color(0.1, 0.3, 0.35), 0.3, 0.0, Color(0.2, 0.95, 1.0), 4.0), Vector3(0, 2.45, 0))
+	bulb.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	var l := OmniLight3D.new()
+	l.light_color = Color(0.3, 0.9, 1.0)
+	l.light_energy = 1.5
+	l.omni_range = 6.0
+	r.add_child(l)
+	l.position = Vector3(0, 2.5, 0)
+	_spinners.append(bulb)
+	var lbl := _price_label("Baliza de refuerzo
+aliado")
+	r.add_child(lbl)
+	lbl.position = Vector3(0, 3.2, 0)
+	_solid(r, Vector3(0.8, 2.4, 0.8), Vector3(0, 1.2, 0))
+	_block(pos, 0.5)
+	buyables.append({"type": "beacon", "pos": pos + Vector3(1.1, 0, 0), "price": 0})
 
 
 ## Colores de los materiales compartidos según el mapa (Mats guarda un único material por tipo).

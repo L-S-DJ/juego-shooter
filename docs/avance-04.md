@@ -64,6 +64,14 @@ Pedido: mapa con ramificaciones (menos cuadrado), estructuras decorativas (choza
 ### Arte
 Estructuras hechas por código con piezas simples (mismo estilo que v0.4a). Modelos gratuitos CC0 (Kenney, Poly Haven) solo con aprobación de Leonardo.
 
+## 0.4c · detalle (plan `docs/brief-05.md`, parte B; OK de Leonardo 2026-12-14)
+- [x] **0.4c1 · Mesa de armero** en el claro inicial de los 3 mapas (se ubica sola en un hueco libre). Pausa la partida y abre un panel para el arma en la mano: cargador +20 %/nivel, recarga −15 %/nivel, mira láser (línea verde y −30 % de dispersión), cadencia +10 %/nivel, calibre +10 %/nivel. Nivel del arma = mejoras (máximo 13), visible en la ranura y en el HUD. Las mejoras viajan con el arma (`it["mods"]`; `Items.wstats(it)` calcula los datos).
+- [x] **0.4c2 · Munición especial** en un banco de las micro secciones de 6000 o más: incendiaria (3000; quema 3 s al 8 % del daño por segundo), hielo (3500; −40 % 2 s, la 4.ª bala seguida congela 1 s, jefes no) y perforante (4000; +2 criaturas atravesadas, +15 % contra jefes). Una por arma (`it["special"]`).
+- [x] **0.4c3 · Aliados** (`scripts/ally.gd`): uno al matar cada jefe, con papel al azar entre los que faltan: Médico (+40 de salud bajo el 60 %), Intendente (cargador y munición), Guardián (+50 de escudo) o Artillero (más daño y ráfaga en área). Siguen al jugador, disparan solos a la criatura visible más cercana (15 m), 150 de vida y 50 de escudo, 2 ranuras de objetos (empiezan con 3 vendas; se curan solos). El jugador les da el consumible de la mano con E. Las criaturas a menos de 6 m atacan al aliado. Con 0 de vida, derribado 30 s; se levanta con E (3 s). Fichas de vida y escudo en el HUD.
+- [x] **0.4c4 · Baliza de refuerzo** en las micro secciones de 7500 o más: aliado por 4000 (+1000 cada uno), tope de 5 aliados en total.
+- [x] Decisiones B.6 según la recomendación: papel al azar entre los que faltan, derribado y levantar, no se conservan entre partidas, precios iniciales.
+- [x] Verificado: prueba nueva **31/31** y las anteriores 21/21, 14/14, 3/3, 60/60; capturas en PC y modo teléfono (60 FPS con 4 aliados en combate). Exportados `build/v0.4c.exe` (109 403 504 bytes) y `build/v0.4c.apk` (28 515 311 bytes, firma verificada).
+
 ## 0.4a7 · detalle (lista de Leonardo tras v0.4a6, 2026-12-14)
 - [x] **Tirar objetos**: botón TIRAR en el teléfono (G en PC) y tocar una ranura de la barra la elige.
 - [x] **5 armas nuevas**: Revólver, Escopeta automática, Ametralladora, Francotirador (atraviesa 3 criaturas más) y Lanzagranadas (explota, radio 3,5 m). Se compran en las micro secciones; los jefes sueltan una al morir (rareza Rara o mejor).

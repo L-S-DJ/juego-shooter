@@ -2,6 +2,7 @@ extends Node3D
 ## v0.4a · Modo supervivencia: rondas, Brasas (dinero), zonas que se compran, armas de pared y HUD.
 ## v0.4a5: tres mapas (world.gd map_id): Bosque tenebroso, Aldea anegada y Minas de ceniza.
 ## v0.4a7: dificultad (Fácil, Normal, Extremo), botín que caduca a las 2 rondas y fango de la Madre.
+## v0.4c: mesa de armero, munición especial, aliados (tras cada jefe y en la baliza, tope 5).
 
 const WorldScript := preload("res://scripts/world.gd")
 const PlayerScript := preload("res://scripts/player.gd")
@@ -9,6 +10,7 @@ const EnemyScript := preload("res://scripts/enemy.gd")
 const PickupScript := preload("res://scripts/pickup.gd")
 const HudScript := preload("res://scripts/hud.gd")
 const TouchScript := preload("res://scripts/touch.gd")
+const AllyScript := preload("res://scripts/ally.gd")
 const InkShader := preload("res://shaders/ink.gdshader")
 const Items := preload("res://scripts/items.gd")
 const Mats := preload("res://scripts/materials.gd")
@@ -56,6 +58,13 @@ const DIFFS := {
 ## El botín del suelo desaparece al empezar la ronda `born + LOOT_LIFE` (venda de la ronda 1 → se va en la 3).
 const LOOT_LIFE := 2
 var diff: Dictionary = DIFFS["normal"]
+## Aliados (v0.4c3/c4)
+const ALLY_MAX := 5
+const BEACON_PRICE := 4000
+const BEACON_STEP := 1000
+var allies: Array = []
+var beacon_bought := 0
+var _shop := ""             # tienda abierta: "armory" | "bench" | ""
 var mud_spots: Array = []   # [posición, radio, segundos restantes, nodo] · fango de la Madre del pantano
 
 
@@ -173,6 +182,9 @@ func _unhandled_input(event: InputEvent) -> void:
 		if event.is_action_pressed("restart"):
 			_restart()
 		return
+	if _shop != "" and event.is_action_pressed("pause"):
+		close_shop()
+		return
 	if event.is_action_pressed("pause"):
 		set_paused(not get_tree().paused)
 	elif get_tree().paused and event.is_action_pressed("quit"):
@@ -217,6 +229,44 @@ func try_buy(b: Dictionary) -> void:
 		return
 	if b["type"] == "search":
 		player.start_search(b)
+		return
+	if b["type"] == "armory":
+		open_shop("armory")
+		return
+	if b["type"] == "bench":
+		open_shop("bench")
+		return
+	if b["type"] == "ally":
+		var al = b["ally"]
+		if not is_instance_valid(al):
+			return
+		if al.downed:
+			player.start_search(b)
+			return
+		var it: Dictionary = player.current_item()
+		var n: int = al.give(it)
+		if n <= 0:
+			hud.toast("%s no tiene sitio para eso" % al.role_name())
+			return
+		it["count"] -= n
+		if it["count"] <= 0:
+			player.slots[player.selected] = {}
+			player._refresh_gun()
+		Sfx.play("pickup", null, -3.0, 0.0)
+		hud.toast("Le dio %d %s a %s" % [n, Items.item_name({"kind": "consumable", "id": it["id"]}).to_lower(), al.role_name()])
+		return
+	if b["type"] == "beacon":
+		if allies.size() >= ALLY_MAX:
+			hud.toast("Ya tiene el máximo de %d aliados" % ALLY_MAX)
+			return
+		var bp := BEACON_PRICE + BEACON_STEP * beacon_bought
+		if money < bp:
+			_no_money(bp)
+			return
+		money -= bp
+		hud.money_pop(-bp)
+		beacon_bought += 1
+		spawn_ally("", b["pos"] + Vector3(1.0, 0, 1.0))
 		return
 	if b.get("power", false) and not world.powered:
 		Sfx.play("empty", null, -2.0, 0.0)
@@ -284,7 +334,7 @@ func try_buy(b: Dictionary) -> void:
 		var slot: int = player.has_weapon(id)
 		if slot >= 0:
 			price = price / 2
-			var w: Dictionary = Items.WEAPONS[id]
+			var w: Dictionary = Items.wstats(player.slots[slot])
 			if player.slots[slot]["mag"] >= w["mag"] and player.ammo[w["ammo"]] >= Items.AMMO_MAX:
 				hud.toast("Munición completa")
 				return
@@ -309,6 +359,10 @@ func try_buy(b: Dictionary) -> void:
 
 ## Caja registrada: Brasas o munición. Se repone en la ronda siguiente.
 func finish_search(b: Dictionary) -> void:
+	if b["type"] == "ally":
+		if is_instance_valid(b["ally"]):
+			b["ally"].revive()
+		return
 	b["used"] = wave
 	Sfx.play("pickup", null, -3.0, 0.0)
 	if randf() < 0.6:
@@ -329,6 +383,21 @@ func buy_label(b: Dictionary) -> String:
 	var used: bool = b.has("used") and b["used"] == wave
 	if b["type"] == "generator":
 		return "[E] Encender el generador · %d Brasas" % b["price"]
+	if b["type"] == "armory":
+		return "[E] Mesa de armero: mejorar el arma en la mano"
+	if b["type"] == "bench":
+		return "[E] Munición especial para el arma en la mano"
+	if b["type"] == "beacon":
+		if allies.size() >= ALLY_MAX:
+			return "Baliza de refuerzo · máximo de %d aliados" % ALLY_MAX
+		return "[E] Llamar a un aliado · %d Brasas  (%d/%d)" % [BEACON_PRICE + BEACON_STEP * beacon_bought, allies.size(), ALLY_MAX]
+	if b["type"] == "ally":
+		var al = b["ally"]
+		if not is_instance_valid(al):
+			return ""
+		if al.downed:
+			return "[E] Levantar a %s (mantenga cerca 3 s)" % al.role_name()
+		return "[E] Dar %s a %s" % [Items.item_name(player.current_item()), al.role_name()]
 	if b["type"] == "bridge":
 		return "Puente cortado (se repara en la próxima ronda)" if world.bridge_cut(b["bridge"]) else "[E] Cortar el puente · %d Brasas" % b["price"]
 	if b.get("power", false) and not world.powered:
@@ -529,6 +598,9 @@ func _on_enemy_died(e: Node3D) -> void:
 		wpn["rarity"] = maxi(int(wpn["rarity"]), 2)
 		_drop(wpn, e.global_position + Vector3(1.2, 0, 0))
 		boss = null
+		var al = spawn_ally("", player.global_position + Vector3(1.5, 0, 1.5))
+		if al != null:
+			hud.toast("Un aliado se une: %s (%s)" % [al.role_name(), AllyScript.ROLES[al.role]["desc"]])
 		return
 	if e.get("exploded") == true:
 		return   # el carbonero estalló solo: no paga
@@ -638,6 +710,111 @@ func _expire_loot() -> void:
 
 func diff_value(key: String) -> float:
 	return float(diff.get(key, 1.0))
+
+
+# ------------------------------------------------------------------ aliados (v0.4c3/c4)
+## Crea un aliado. Sin `role`, elige al azar entre los papeles que aún no tiene (si ya tiene
+## todos, cualquiera). Devuelve null si ya hay ALLY_MAX.
+func spawn_ally(role: String, pos: Vector3):
+	if allies.size() >= ALLY_MAX:
+		hud.toast("Máximo de %d aliados" % ALLY_MAX)
+		return null
+	if role == "":
+		var have: Array = []
+		for a in allies:
+			have.append(a.role)
+		var free: Array = []
+		for r in AllyScript.ROLES:
+			if not have.has(r):
+				free.append(r)
+		if free.is_empty():
+			free = AllyScript.ROLES.keys()
+		role = free[randi() % free.size()]
+	if not world.passable(world.cell_of(pos)):
+		pos = player.global_position
+	var al = CharacterBody3D.new()
+	al.set_script(AllyScript)
+	game.add_child(al)
+	al.global_position = Vector3(pos.x, 0.2, pos.z)
+	al.setup(role, self, player, world)
+	allies.append(al)
+	Sfx.play("wave_clear", null, -4.0, 0.0)
+	Mats.burst(game, al.global_position + Vector3(0, 1, 0), AllyScript.ROLES[role]["color"], 30, 5.0, 0.25)
+	hud.banner("Aliado: %s" % al.role_name(), 2.5)
+	return al
+
+
+# ------------------------------------------------------------------ tiendas (v0.4c1/c2)
+## Abre la mesa de armero o el banco de munición especial. La partida se pausa mientras tanto.
+func open_shop(kind: String) -> void:
+	_shop = kind
+	get_tree().paused = true
+	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+	refresh_shop()
+
+
+func close_shop() -> void:
+	_shop = ""
+	hud.hide_shop()
+	get_tree().paused = false
+	if not Settings.touch_controls():
+		Input.mouse_mode = Input.MOUSE_MODE_CONFINED_HIDDEN
+
+
+func refresh_shop() -> void:
+	var it: Dictionary = player.current_weapon()
+	var rows: Array = []
+	var title := "Mesa de armero" if _shop == "armory" else "Munición especial"
+	var sub := "Lleve un arma en la mano (elija su ranura) para mejorarla."
+	if not it.is_empty():
+		var wn: String = Items.WEAPONS[it["id"]]["name"]
+		sub = "%s · nivel %d%s" % [wn, Items.weapon_level(it), (" · " + Items.SPECIALS[it["special"]]["name"]) if it.get("special", "") != "" else ""]
+		if _shop == "armory":
+			for k in Items.MODS:
+				var md: Dictionary = Items.MODS[k]
+				var lv := Items.mod_level(it, k)
+				var mx: int = (md["prices"] as Array).size()
+				var price: int = md["prices"][lv] if lv < mx else 0
+				rows.append({"text": "%s · %d/%d\n%s" % [md["name"], lv, mx, md["desc"]], "button": ("%d Brasas" % price) if lv < mx else "Máximo",
+					"enabled": lv < mx and money >= price, "cb": buy_mod.bind(k)})
+		else:
+			for k in Items.SPECIALS:
+				var sp: Dictionary = Items.SPECIALS[k]
+				var cur: bool = it.get("special", "") == k
+				rows.append({"text": "%s\n%s" % [sp["name"], sp["desc"]], "button": "Cargada" if cur else ("%d Brasas" % sp["price"]),
+					"enabled": not cur and money >= int(sp["price"]), "cb": buy_special.bind(k), "color": sp["color"]})
+	hud.show_shop(title, sub + "   ·   Brasas: %d" % money, rows)
+
+
+func buy_mod(key: String) -> void:
+	var it: Dictionary = player.current_weapon()
+	if it.is_empty():
+		return
+	var lv := Items.mod_level(it, key)
+	var prices: Array = Items.MODS[key]["prices"]
+	if lv >= prices.size() or money < int(prices[lv]):
+		return
+	money -= int(prices[lv])
+	hud.money_pop(-int(prices[lv]))
+	if not it.has("mods"):
+		it["mods"] = {}
+	it["mods"][key] = lv + 1
+	Sfx.play("buy", null, -2.0, 0.0)
+	refresh_shop()
+
+
+func buy_special(key: String) -> void:
+	var it: Dictionary = player.current_weapon()
+	if it.is_empty():
+		return
+	var price: int = Items.SPECIALS[key]["price"]
+	if money < price or it.get("special", "") == key:
+		return
+	money -= price
+	hud.money_pop(-price)
+	it["special"] = key
+	Sfx.play("buy", null, -2.0, 0.0)
+	refresh_shop()
 
 
 # ------------------------------------------------------------------ fango (Madre del pantano)

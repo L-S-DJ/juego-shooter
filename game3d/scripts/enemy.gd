@@ -3,6 +3,7 @@ extends CharacterBody3D
 ## v0.4a6: ahogado (mapa 2, el agua no lo frena), carbonero (mapa 3, explota al llegar) y jefes:
 ## madre (mapa 2, invoca ahogados) y capataz (mapa 3, embiste).
 ## v0.4a7: la Madre lanza fango (daña y frena) y el Capataz da un pisotón de ceniza en área.
+## v0.4c: estados por munición especial (quemadura, frío, congelación) y ataque a los aliados cercanos.
 
 signal died(enemy: Node3D)
 
@@ -53,6 +54,15 @@ var _charge_hit := false
 var _mud_t := 3.0                       # madre: próximo lanzamiento de fango
 var _slam_t := 3.0                      # capataz: próximo pisotón
 var _slam_wind := 0.0                   # capataz: aviso del pisotón
+var _burn_t := 0.0                      # munición incendiaria: segundos de quemadura
+var _burn_dps := 0.0
+var _burn_tick := 0.0
+var _slow_t := 0.0                      # munición de hielo: frenado
+var _freeze_t := 0.0                    # munición de hielo: congelado
+var _ice_hits := 0
+var _ice_last := -10.0
+var _player                             # el jugador (target vuelve a él)
+var _retarget_t := 0.0
 
 var _cd := 0.0
 var _t := 0.0
@@ -75,6 +85,7 @@ var _base_emission := Color.BLACK
 func setup(k: String, tgt, hp_mult: float, speed_mult: float = 1.0, world_nav = null) -> void:
 	kind = k
 	target = tgt
+	_player = tgt
 	nav = world_nav
 	var d: Dictionary = TYPES[k]
 	max_hp = d["hp"] * hp_mult
@@ -213,6 +224,13 @@ func _physics_process(delta: float) -> void:
 	else:
 		velocity.y = 0.0
 
+	_update_status(delta)
+	if dead:
+		return
+	_retarget_t -= delta
+	if _retarget_t <= 0.0 or not is_instance_valid(target) or target.get("dead") == true:
+		_retarget_t = 0.4
+		_retarget()
 	if target == null or not is_instance_valid(target) or target.get("dead") == true:
 		velocity.x = move_toward(velocity.x, 0, delta * 10.0)
 		velocity.z = move_toward(velocity.z, 0, delta * 10.0)
@@ -222,16 +240,21 @@ func _physics_process(delta: float) -> void:
 	var to: Vector3 = target.global_position - global_position
 	to.y = 0
 	var dist := to.length()
+	if _freeze_t > 0.0:
+		velocity.x = 0.0
+		velocity.z = 0.0
+		move_and_slide()
+		return
 	if _special(delta, to, dist):
 		return
 	var dir := to / maxf(dist, 0.001)
-	if nav != null and dist > 2.5:
+	if nav != null and dist > 2.5 and target == _player:
 		# Bajar por el campo de flujo: rodea obstáculos y sigue los senderos y puertas.
 		var fd: Vector3 = nav.flow_dir(global_position)
 		if fd != Vector3.ZERO:
 			dir = fd
 
-	if nav != null and dist > 3.0 and _t > 2.0:
+	if nav != null and dist > 3.0 and _t > 2.0 and target == _player:
 		_watch_stuck(delta)
 
 	# Separación entre criaturas
@@ -255,6 +278,8 @@ func _physics_process(delta: float) -> void:
 
 	# «Despertar»: los primeros 2 s tras salir de la tierra caminan al 70 %.
 	var spd := speed * (0.7 if _t < 2.0 else 1.0)
+	if _slow_t > 0.0:
+		spd *= 0.6
 	if nav != null and not water_immune:
 		spd *= nav.slow_factor(global_position)
 	var reach := dist <= attack_range and _clear_to_target()
@@ -361,6 +386,69 @@ func _die() -> void:
 	tw.tween_interval(0.8)
 	tw.tween_property(_model, "scale", Vector3.ONE * 0.01, 0.4)
 	tw.tween_callback(queue_free)
+
+
+# ------------------------------------------------------------------ v0.4c: estados y aliados
+## Munición especial: "fuego" (quema 3 s, 8 % del daño por segundo), "hielo" (−40 % 2 s; la
+## 4.ª bala seguida congela 1 s, salvo jefes) y "perforante" (sin estado; lo aplica el arma).
+func apply_status(kind_s: String, dmg: float) -> void:
+	if dead:
+		return
+	match kind_s:
+		"fuego":
+			_burn_t = 3.0
+			_burn_dps = maxf(_burn_dps, dmg * 0.08)
+		"hielo":
+			_slow_t = 2.0
+			_ice_hits = _ice_hits + 1 if _t - _ice_last < 1.5 else 1
+			_ice_last = _t
+			if _ice_hits >= 4 and not is_boss:
+				_ice_hits = 0
+				_freeze_t = 1.0
+
+
+func _update_status(delta: float) -> void:
+	_slow_t = maxf(_slow_t - delta, 0.0)
+	_freeze_t = maxf(_freeze_t - delta, 0.0)
+	var tint := Color.BLACK
+	if _freeze_t > 0.0:
+		tint = Color(0.3, 0.7, 1.0) * 1.5
+	elif _slow_t > 0.0:
+		tint = Color(0.2, 0.45, 0.8)
+	if _burn_t > 0.0:
+		_burn_t -= delta
+		_burn_tick -= delta
+		tint = Color(1.0, 0.4, 0.05) * (0.8 + 0.4 * sin(_t * 18.0))
+		if _burn_tick <= 0.0:
+			_burn_tick = 0.5
+			Mats.burst(get_parent(), global_position + Vector3(0, 1.2, 0), Color(1.0, 0.5, 0.1), 4, 2.0, 0.15)
+			hp -= _burn_dps * 0.5
+			if main != null:
+				main.damage_number(global_position + Vector3(0, 1.4, 0), _burn_dps * 0.5)
+			if hp <= 0.0:
+				_die()
+				return
+		if _burn_t <= 0.0:
+			_burn_dps = 0.0
+	if tint != Color.BLACK:
+		_mat.emission = _mat.emission.lerp(tint, 0.6)
+
+
+## Cambia de objetivo: un aliado de pie a menos de 6 m (y más cerca que el jugador) o el jugador.
+func _retarget() -> void:
+	var best = _player
+	var best_d := INF
+	if _player != null and is_instance_valid(_player):
+		best_d = (_player as Node3D).global_position.distance_to(global_position)
+	if main != null and main.get("allies") != null:
+		for a in main.allies:
+			if not is_instance_valid(a) or a.get("dead") == true:
+				continue
+			var d: float = (a as Node3D).global_position.distance_to(global_position)
+			if d < 6.0 and d < best_d:
+				best_d = d
+				best = a
+	target = best
 
 
 # ------------------------------------------------------------------ v0.4a6: carbonero y jefes
