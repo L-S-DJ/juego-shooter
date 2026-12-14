@@ -41,6 +41,9 @@ var game_over := false
 var _spawn_cd := 0.0
 var _hp_mult := 1.0
 var _cam_pos := Vector3.ZERO
+var boss = null             # jefe vivo (la barra del HUD lo lee)
+## Jefe de cada mapa (ronda 10 y cada 10). El del mapa 1 llega en 0.4e.
+const BOSSES := ["", "madre", "capataz"]
 
 
 func _ready() -> void:
@@ -205,6 +208,19 @@ func try_buy(b: Dictionary) -> void:
 		Sfx.play("empty", null, -2.0, 0.0)
 		hud.toast("Sin energía: encienda el generador (Sala del generador)")
 		return
+	if b["type"] == "bridge":
+		if world.bridge_cut(b["bridge"]):
+			hud.toast("El puente ya está cortado (se repara en la próxima ronda)")
+			return
+		if money < price:
+			_no_money(price)
+			return
+		money -= price
+		hud.money_pop(-price)
+		world.cut_bridge(b["bridge"])
+		Sfx.play("door", b["pos"], 0.0, 0.0)
+		hud.toast("Puente cortado: las criaturas no cruzan en esta ronda")
+		return
 	if b["type"] == "generator":
 		if money < price:
 			_no_money(price)
@@ -299,6 +315,8 @@ func buy_label(b: Dictionary) -> String:
 	var used: bool = b.has("used") and b["used"] == wave
 	if b["type"] == "generator":
 		return "[E] Encender el generador · %d Brasas" % b["price"]
+	if b["type"] == "bridge":
+		return "Puente cortado (se repara en la próxima ronda)" if world.bridge_cut(b["bridge"]) else "[E] Cortar el puente · %d Brasas" % b["price"]
 	if b.get("power", false) and not world.powered:
 		return "Sin energía · encienda el generador"
 	match b["type"]:
@@ -387,6 +405,14 @@ func _start_wave() -> void:
 	wave += 1
 	to_spawn = enemies_for_round(wave)
 	_hp_mult = hp_mult_for_round(wave)
+	world.restore_bridges()
+	var bk: String = BOSSES[world.map_id]
+	if bk != "" and wave % 10 == 0:
+		to_spawn = to_spawn / 2
+		boss = _make_enemy(bk, _spawn_pos())
+		hud.banner("RONDA %d · ¡%s!" % [wave, boss.boss_name], 3.5)
+		Sfx.play("wave_start", null, 2.0, 0.0)
+		return
 	hud.banner("RONDA %d" % wave, 2.5)
 	Sfx.play("wave_start", null, -2.0, 0.0)
 
@@ -416,7 +442,22 @@ static func speed_mult_for_round(n: int) -> float:
 
 
 func _spawn_enemy() -> void:
-	# Solo en zonas abiertas y, si se puede, a más de 15 m del jugador.
+	var kind := "hueco"
+	var r := randf()
+	if wave >= 6 and r < 0.06 + 0.01 * wave:
+		kind = "coloso"
+	elif wave >= 3 and r < 0.38:
+		kind = "brasa"
+	elif world.map_id == 1 and wave >= 2 and r < 0.72:
+		kind = "ahogado"      # mapa 2: el agua no lo frena
+	elif world.map_id == 2 and wave >= 2 and r < 0.6:
+		kind = "carbonero"    # mapa 3: corre y estalla
+	_make_enemy(kind, _spawn_pos())
+	to_spawn -= 1
+
+
+## Punto de aparición: solo en zonas abiertas y, si se puede, a más de 15 m del jugador.
+func _spawn_pos() -> Vector3:
 	var open_pts: Array[Vector3] = []
 	var far_pts: Array[Vector3] = []
 	for i in world.spawn_points.size():
@@ -433,23 +474,45 @@ func _spawn_enemy() -> void:
 	if world.passable(world.cell_of(jit)) and world._edge_depth_inside(world.cell_of(jit)) == 2:
 		pos = jit
 	pos.y = 0.2
-	var kind := "hueco"
-	var r := randf()
-	if wave >= 6 and r < 0.06 + 0.01 * wave:
-		kind = "coloso"
-	elif wave >= 3 and r < 0.38:
-		kind = "brasa"
+	return pos
+
+
+func _make_enemy(kind: String, pos: Vector3):
 	var e = CharacterBody3D.new()
 	e.set_script(EnemyScript)
 	game.add_child(e)
 	e.global_position = pos
+	e.main = self
 	e.setup(kind, player, _hp_mult, speed_mult_for_round(wave), world)
 	e.died.connect(_on_enemy_died)
-	to_spawn -= 1
+	return e
+
+
+## Refuerzos de un jefe: `count` criaturas en celdas libres alrededor de `pos`.
+func summon_near(pos: Vector3, kind: String, count: int) -> void:
+	if get_tree().get_nodes_in_group("enemies").size() >= MAX_ALIVE + 6:
+		return
+	for i in count:
+		var a := TAU * float(i) / float(count) + randf() * 0.5
+		var p := pos + Vector3(cos(a), 0, sin(a)) * 3.5
+		if not world.passable(world.cell_of(p)):
+			p = pos
+		p.y = 0.2
+		_make_enemy(kind, p)
 
 
 func _on_enemy_died(e: Node3D) -> void:
 	kills += 1
+	if e.get("is_boss") == true:
+		var got := add_money(500)
+		hud.banner("¡%s derrotado!  ·  +%d Brasas" % [e.boss_name, got], 3.5)
+		for i in 3:
+			_drop(_random_ammo(), e.global_position + Vector3(randf_range(-1.5, 1.5), 0, randf_range(-1.5, 1.5)))
+		_drop(_random_consumable(), e.global_position)
+		boss = null
+		return
+	if e.get("exploded") == true:
+		return   # el carbonero estalló solo: no paga
 	add_money(60)
 	if e.get("last_crit") == true:
 		add_money(20)   # baja con golpe crítico
@@ -464,7 +527,7 @@ func _on_enemy_died(e: Node3D) -> void:
 func _on_player_died() -> void:
 	game_over = true
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
-	hud.show_end("HA CAÍDO EN EL BOSQUE\n\nRonda alcanzada: %d\nBajas: %d\nBrasas ganadas: %d" % [wave, kills, score])
+	hud.show_end(["HA CAÍDO EN EL BOSQUE", "HA CAÍDO EN LA ALDEA", "HA CAÍDO EN LA MINA"][world.map_id] + "\n\nRonda alcanzada: %d\nBajas: %d\nBrasas ganadas: %d" % [wave, kills, score])
 
 
 # ------------------------------------------------------------------ botín

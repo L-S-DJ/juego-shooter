@@ -7,15 +7,15 @@ extends Control
 const Settings := preload("res://scripts/settings.gd")
 const WorldScript := preload("res://scripts/world.gd")
 const GAME_SCENE := "res://scenes/main.tscn"
-const VERSION := "v0.4a5 · prototipo"
+const VERSION := "v0.4a6 · prototipo"
 const CONTROLS := "WASD · mover\nShift · correr\nRatón · apuntar\nClic izquierdo · disparar o usar\nR · recargar\n1-5 o rueda · elegir ranura\nE · recoger, comprar o abrir zonas\nG · soltar · Tab · inventario\nRetroceso · saltar el descanso\nEsc · pausa"
 const CONTROLS_TOUCH := "Palanca izquierda · moverse (al fondo, correr)\nPalanca derecha · apuntar y disparar\nAyuda de puntería: fija la criatura más cercana\nDisparo automático: sin tocar, dispara a lo que esté cerca\nE · recoger, comprar o abrir zonas\nR · recargar · ARMA · cambiar de arma\nII · pausa"
 
 ## Mapas del modo supervivencia (el índice es world.gd map_id).
 const MAPS := [
 	{"name": "Bosque tenebroso", "desc": "Niebla, árboles en llamas y ocho zonas que se abren con Brasas.", "color": Color(1.0, 0.55, 0.2)},
-	{"name": "Aldea anegada", "desc": "Casas sobre pilotes, lluvia y agua que frena a todos. Cinco zonas.", "color": Color(0.4, 0.7, 1.0)},
-	{"name": "Minas de ceniza", "desc": "Túneles y vagonetas. Encienda el generador: sin luz no hay curación ni munición.", "color": Color(1.0, 0.35, 0.15)},
+	{"name": "Aldea anegada", "desc": "Agua que frena, puentes que se cortan, ahogados y La Madre del pantano (ronda 10).", "color": Color(0.4, 0.7, 1.0)},
+	{"name": "Minas de ceniza", "desc": "Túneles, carboneros que estallan, generador de luz y El Capataz de ceniza (ronda 10).", "color": Color(1.0, 0.35, 0.15)},
 ]
 
 var _pages: Dictionary = {}

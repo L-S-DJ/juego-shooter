@@ -2,7 +2,7 @@
 tipo: nota
 proyecto: juego-shooter
 actualizado: 2026-12-14
-descripcion: Estado del shooter: v0.4a5 (disparo táctil fácil, menú nuevo, mapas 2 y 3) verificada y exportada con APK de prueba; sigue 0.4b.
+descripcion: Estado del shooter: v0.4a6 (mapas 2 y 3 con enemigos propios, jefes y puentes que se cortan) verificada y exportada con APK de prueba; sigue 0.4b.
 ---
 # Juego shooter · estado actual
 
@@ -13,23 +13,24 @@ descripcion: Estado del shooter: v0.4a5 (disparo táctil fácil, menú nuevo, ma
 - **v0.4a3 hecha** (pedido de Leonardo tras probar v0.4a2): enemigos que se atascaban entre muros (y no se podían matar) ya no quedan atrapados; mapa con el triple de área (escala 1,75 por lado); Brasas ganadas −12 %; optimización (74-131 FPS con ventana, antes 63-69). Prueba de humo 28/28. Exportada a `build/v0.4a3.exe`.
 - **v0.4a4 hecha:** estilo «pintado + realista» (contorno de tinta, suelo pintado según el mapa, hierba, setas, faroles, luciérnagas, 3 tipos de árbol, color por zona), controles táctiles y **APK de prueba privado** `build/v0.4a4.apk` (28 MB). Compartido por Tailscale solo dentro de la red de Leonardo: `https://leonardo.tailbb8797.ts.net/v0.4a4.apk` (funciona mientras la PC esté encendida y el servidor local activo).
 - **v0.4a5 hecha** (pedido de Leonardo tras probar el APK): disparo táctil fácil (ayuda de puntería, disparo al tocar la palanca y disparo automático opcional), menú nuevo con botones proporcionados, interfaz más grande en el teléfono, **mapa 2 «Aldea anegada»** (agua que frena, lluvia, casas sobre pilotes, molino) y **mapa 3 «Minas de ceniza»** (túneles, vías, vagonetas y generador que da luz, curación y munición), más optimización para el teléfono. Prueba de los 3 mapas 48/48 y de puntería 3/3. Exportada a `build/v0.4a5.exe` y `build/v0.4a5.apk`; APK por Tailscale (solo red privada): `https://leonardo.tailbb8797.ts.net/v0.4a5.apk` (o `http://leonardo.tailbb8797.ts.net:8080/v0.4a5.apk`).
+- **v0.4a6 hecha** («dale a los nuevos mapas»): mapa 2 con enemigo **Ahogado**, **puentes que se cortan** (300 Brasas, se reparan cada ronda) y jefe **La Madre del pantano**; mapa 3 con enemigo **Carbonero** (estalla) y jefe **El Capataz de ceniza** (embiste). Jefes en la ronda 10 y cada 10, con barra de vida. Pruebas 14/14 y 48/48. `build/v0.4a6.exe` y `build/v0.4a6.apk`; APK por Tailscale: `https://leonardo.tailbb8797.ts.net/v0.4a6.apk` (el servidor local dura hasta 2 h por sesión).
 - Aviso: el Control inteligente de aplicaciones de Windows bloqueó la ejecución de `v0.4a.exe` en esta PC (.exe nuevo sin firmar); puede pasar lo mismo con `v0.4a2.exe`.
 - **GitHub (privado):** https://github.com/L-S-DJ/juego-shooter (rama `main`). Colaborador invitado: cremita222 (escritura; debe aceptar la invitación). `build/` no se sube (los .exe pasan de 100 MB).
 - v0.1–v0.3 siguen en `build/`. Nombre del juego: por definir. Venta solo en PC; el APK es una prueba privada.
 
 ## Entregas vigentes
-- `game/` · 2D (v0.1–v0.2); `game3d/` · 3D (v0.4a5, 3 mapas); `build/` · v0.1 … v0.4a4, v0.4a5 (.exe y .apk)
+- `game/` · 2D (v0.1–v0.2); `game3d/` · 3D (v0.4a6, 3 mapas); `build/` · v0.1 … v0.4a5, v0.4a6 (.exe y .apk)
 - `docs/brief-01` a `brief-04`, `docs/balance-02.md`, `docs/avance-04.md`
 - `docs/00` a `03` · historia (borrador no aprobado), GDD, marketing, monetización
 
 ## Pendientes
-1. Leonardo: probar el APK v0.4a5 en el teléfono (disparo, menú, mapas 2 y 3, FPS) y `build/v0.4a5.exe` en PC.
+1. Leonardo: probar el APK v0.4a6 en el teléfono (disparo, menú, mapas 2 y 3, jefes en la ronda 10, FPS) y `build/v0.4a6.exe` en PC.
 2. Fase **0.4b**: salto y salto ágil (los troncos del Sendero serán saltables).
-3. Fases 0.4c a 0.4e; jefes, enemigos propios y puentes que se cortan para los mapas 2 y 3 (v0.5, v0.6).
+3. Fases 0.4c a 0.4e (incluye el jefe del mapa 1, El Guardabosques); que el generador del mapa 3 controle también la Forja y Brebajes cuando existan.
 4. Historia (sesión aparte), GDD, marketing, precios de DLC; acceso anticipado al llegar a Steam.
 
 ## Siguiente paso
-Leonardo prueba v0.4a5 (PC y teléfono); con su visto bueno, fase 0.4b (salto).
+Leonardo prueba v0.4a6 (PC y teléfono); con su visto bueno, fase 0.4b (salto).
 
 ## Relacionado
 - [[juego-shooter/docs/avance-04|Avance v0.4]] · [[juego-shooter/bitacora|Bitácora]] · [[_agentes/TABLERO|Tablero]] · [[_conocimiento/godot-verificar-headless-y-prueba-de-humo|Verificar Godot]]

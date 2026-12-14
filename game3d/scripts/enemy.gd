@@ -1,5 +1,7 @@
 extends CharacterBody3D
-## Criatura del bosque. Tipos: hueco (básico), brasa (rápido), coloso (tanque).
+## Criatura. Tipos: hueco (básico), brasa (rápido), coloso (tanque).
+## v0.4a6: ahogado (mapa 2, el agua no lo frena), carbonero (mapa 3, explota al llegar) y jefes:
+## madre (mapa 2, invoca ahogados) y capataz (mapa 3, embiste).
 
 signal died(enemy: Node3D)
 
@@ -12,6 +14,15 @@ const TYPES := {
 		"skin": Color(0.15, 0.05, 0.02), "eyes": Color(1.0, 0.5, 0.1), "score": 15},
 	"coloso": {"hp": 280.0, "speed": 2.3, "damage": 28.0, "range": 2.6, "cooldown": 1.6, "scale": 1.7,
 		"skin": Color(0.2, 0.18, 0.2), "eyes": Color(1.0, 0.15, 0.1), "score": 40},
+	"ahogado": {"hp": 80.0, "speed": 3.6, "damage": 14.0, "range": 1.7, "cooldown": 1.1, "scale": 1.05,
+		"skin": Color(0.16, 0.25, 0.27), "eyes": Color(0.4, 0.9, 1.0), "score": 15, "water_immune": true},
+	"carbonero": {"hp": 45.0, "speed": 5.2, "damage": 30.0, "range": 2.0, "cooldown": 99.0, "scale": 0.9,
+		"skin": Color(0.07, 0.06, 0.05), "eyes": Color(1.0, 0.55, 0.15), "score": 20, "explode": true},
+	"madre": {"hp": 1800.0, "speed": 2.7, "damage": 30.0, "range": 3.2, "cooldown": 1.5, "scale": 2.6,
+		"skin": Color(0.2, 0.32, 0.29), "eyes": Color(0.3, 1.0, 0.85), "score": 0, "water_immune": true,
+		"boss": "La Madre del pantano"},
+	"capataz": {"hp": 2000.0, "speed": 2.9, "damage": 32.0, "range": 3.0, "cooldown": 1.4, "scale": 2.5,
+		"skin": Color(0.12, 0.08, 0.06), "eyes": Color(1.0, 0.4, 0.05), "score": 0, "boss": "El Capataz de ceniza"},
 }
 
 var kind := "hueco"
@@ -26,6 +37,18 @@ var target                              # player.gd
 var nav                                 # world.gd (campo de flujo)
 var last_crit := false                  # el último golpe recibido fue crítico (paga Brasas extra)
 var dead := false
+var main                                # main.gd (los jefes piden refuerzos)
+var is_boss := false
+var boss_name := ""
+var exploded := false                   # el carbonero estalló (no paga baja)
+var water_immune := false
+var _explode := false
+var _fuse_t := -1.0                     # carbonero: mecha encendida
+var _ability_t := 6.0                   # jefes: tiempo hasta la habilidad
+var _charge_t := 0.0                    # capataz: embestida en curso
+var _windup_t := 0.0                    # capataz: aviso antes de embestir
+var _charge_dir := Vector3.ZERO
+var _charge_hit := false
 
 var _cd := 0.0
 var _t := 0.0
@@ -57,6 +80,11 @@ func setup(k: String, tgt, hp_mult: float, speed_mult: float = 1.0, world_nav = 
 	attack_range = d["range"]
 	cooldown = d["cooldown"]
 	score = d["score"]
+	water_immune = d.get("water_immune", false)
+	_explode = d.get("explode", false)
+	boss_name = d.get("boss", "")
+	is_boss = boss_name != ""
+	_ability_t = 2.5 if kind == "capataz" else 6.0
 	_side = 1.0 if randf() < 0.5 else -1.0
 	_growl_t = randf_range(2.0, 6.0)
 	collision_layer = 4
@@ -81,7 +109,7 @@ func _build(d: Dictionary) -> void:
 	_mat.normal_enabled = true
 	_mat.normal_texture = Mats.noise_tex("skin_n", FastNoiseLite.TYPE_CELLULAR, 0.08, 128, true, 6.0, 3)
 	_mat.emission_enabled = true
-	_base_emission = Color(0.4, 0.1, 0.02) if kind == "brasa" else Color.BLACK
+	_base_emission = Color(0.4, 0.1, 0.02) if kind in ["brasa", "carbonero"] else Color.BLACK
 	_mat.emission = _base_emission
 	_mat.emission_energy_multiplier = 2.0
 	_mat.rim_enabled = true
@@ -121,6 +149,28 @@ func _build(d: Dictionary) -> void:
 		head.add_child(eye)
 		eye.position = Vector3(x, 0.03, -0.22)
 
+	if is_boss:
+		# Luz propia: el jefe se ve aunque esté lejos de las luces del mapa.
+		var glow := OmniLight3D.new()
+		glow.light_color = d["eyes"]
+		glow.light_energy = 2.2
+		glow.omni_range = 9.0
+		add_child(glow)
+		glow.position = Vector3(0, 5.0, 0)
+		# Cuernos de jefe
+		var horn_mat := Mats.flat("boss_horn", Color(0.08, 0.07, 0.06), 0.5, 0.0, d["eyes"], 0.6)
+		for x in [-0.16, 0.16]:
+			var horn := MeshInstance3D.new()
+			var cm := CylinderMesh.new()
+			cm.top_radius = 0.0
+			cm.bottom_radius = 0.07
+			cm.height = 0.45
+			cm.radial_segments = 6
+			horn.mesh = cm
+			horn.material_override = horn_mat
+			head.add_child(horn)
+			horn.position = Vector3(x, 0.25, 0.0)
+			horn.rotation.z = -x * 2.5
 	_arm_l = _make_arm(-0.45)
 	_arm_r = _make_arm(0.45)
 
@@ -152,7 +202,7 @@ func _physics_process(delta: float) -> void:
 	_growl_t -= delta
 	if _growl_t <= 0.0:
 		_growl_t = randf_range(4.0, 9.0)
-		Sfx.play("growl", global_position, -4.0 if kind != "coloso" else 2.0, 0.2)
+		Sfx.play("growl", global_position, -4.0 if kind != "coloso" and not is_boss else 2.0, 0.2)
 
 	if not is_on_floor():
 		velocity.y -= 20.0 * delta
@@ -168,6 +218,8 @@ func _physics_process(delta: float) -> void:
 	var to: Vector3 = target.global_position - global_position
 	to.y = 0
 	var dist := to.length()
+	if _special(delta, to, dist):
+		return
 	var dir := to / maxf(dist, 0.001)
 	if nav != null and dist > 2.5:
 		# Bajar por el campo de flujo: rodea obstáculos y sigue los senderos y puertas.
@@ -199,7 +251,7 @@ func _physics_process(delta: float) -> void:
 
 	# «Despertar»: los primeros 2 s tras salir de la tierra caminan al 70 %.
 	var spd := speed * (0.7 if _t < 2.0 else 1.0)
-	if nav != null:
+	if nav != null and not water_immune:
 		spd *= nav.slow_factor(global_position)
 	var reach := dist <= attack_range and _clear_to_target()
 	if not reach:
@@ -208,7 +260,11 @@ func _physics_process(delta: float) -> void:
 	else:
 		velocity.x = move_toward(velocity.x, 0, delta * 20.0)
 		velocity.z = move_toward(velocity.z, 0, delta * 20.0)
-		if _cd <= 0.0:
+		if _explode:
+			if _fuse_t < 0.0:
+				_fuse_t = 0.7
+				Sfx.play("empty", global_position, 2.0, 0.0)
+		elif _cd <= 0.0:
 			_cd = cooldown
 			_attack()
 
@@ -283,7 +339,7 @@ func take_damage(amount: float, from: Vector3) -> void:
 	var push := global_position - from
 	push.y = 0
 	if push.length() > 0.01:
-		velocity += push.normalized() * (2.5 if kind != "coloso" else 0.6)
+		velocity += push.normalized() * (0.0 if is_boss else (2.5 if kind != "coloso" else 0.6))
 	if hp <= 0.0:
 		_die()
 
@@ -293,7 +349,7 @@ func _die() -> void:
 	collision_layer = 0
 	remove_from_group("enemies")
 	Sfx.play("death", global_position, 0.0, 0.15)
-	Mats.burst(get_parent(), global_position + Vector3(0, 1.0, 0), Color(0.4, 1.0, 0.6) if kind == "hueco" else Color(1.0, 0.4, 0.1), 24, 6.0, 0.3)
+	Mats.burst(get_parent(), global_position + Vector3(0, 1.0, 0), Color(0.4, 1.0, 0.6) if kind == "hueco" else Color(1.0, 0.4, 0.1), 60 if is_boss else 24, 9.0 if is_boss else 6.0, 0.3)
 	died.emit(self)
 	var tw := create_tween()
 	tw.tween_property(_model, "rotation:x", -PI * 0.5, 0.35).set_ease(Tween.EASE_IN)
@@ -301,3 +357,69 @@ func _die() -> void:
 	tw.tween_interval(0.8)
 	tw.tween_property(_model, "scale", Vector3.ONE * 0.01, 0.4)
 	tw.tween_callback(queue_free)
+
+
+# ------------------------------------------------------------------ v0.4a6: carbonero y jefes
+## Comportamientos propios. Devuelve true si ya movió a la criatura este cuadro.
+func _special(delta: float, to: Vector3, dist: float) -> bool:
+	if _explode and _fuse_t >= 0.0:
+		# Mecha encendida: se queda quieto, brilla y estalla.
+		_fuse_t -= delta
+		_flash = 0.5 + 0.5 * sin(_t * 40.0)
+		velocity.x = 0.0
+		velocity.z = 0.0
+		move_and_slide()
+		if _fuse_t <= 0.0:
+			_blow_up()
+		return true
+	if kind == "madre":
+		_ability_t -= delta
+		if _ability_t <= 0.0:
+			_ability_t = 8.0
+			if main != null and main.has_method("summon_near"):
+				Sfx.play("wave_start", global_position, -4.0, 0.1)
+				Mats.burst(get_parent(), global_position + Vector3(0, 1.5, 0), Color(0.3, 1.0, 0.85), 30, 5.0, 0.25)
+				main.summon_near(global_position, "ahogado", 3)
+	elif kind == "capataz":
+		if _windup_t > 0.0:
+			_windup_t -= delta
+			_flash = 0.6
+			velocity.x = 0.0
+			velocity.z = 0.0
+			move_and_slide()
+			if _windup_t <= 0.0:
+				_charge_t = 0.9
+				_charge_hit = false
+				Sfx.play("door", global_position, 0.0, 0.1)
+			return true
+		if _charge_t > 0.0:
+			_charge_t -= delta
+			velocity.x = _charge_dir.x * 13.0
+			velocity.z = _charge_dir.z * 13.0
+			move_and_slide()
+			Mats.burst(get_parent(), global_position + Vector3(0, 0.3, 0), Color(1.0, 0.45, 0.1), 2, 2.0, 0.2)
+			if not _charge_hit and target.global_position.distance_to(global_position) < 2.8:
+				_charge_hit = true
+				target.take_damage(25.0, global_position)
+			return true
+		_ability_t -= delta
+		if _ability_t <= 0.0 and dist > 4.0 and dist < 18.0 and _clear_to_target():
+			_ability_t = 6.5
+			_windup_t = 0.6
+			_charge_dir = to / dist
+			rotation.y = atan2(-_charge_dir.x, -_charge_dir.z)
+			Sfx.play("growl", global_position, 4.0, 0.0)
+			return true
+	return false
+
+
+## Carbonero: estalla y daña al jugador a menos de 3,2 m (no a través de muros).
+func _blow_up() -> void:
+	exploded = true
+	var pos := global_position + Vector3(0, 0.8, 0)
+	Sfx.play("shotgun", pos, 4.0, 0.1)
+	Mats.burst(get_parent(), pos, Color(1.0, 0.5, 0.1), 50, 9.0, 0.35)
+	Mats.burst(get_parent(), pos, Color(0.15, 0.12, 0.1), 30, 4.0, 0.5, false)
+	if target != null and is_instance_valid(target) and target.global_position.distance_to(global_position) < 3.2 and _clear_to_target():
+		target.take_damage(damage, global_position)
+	_die()

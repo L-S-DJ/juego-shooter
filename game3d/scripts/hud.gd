@@ -39,6 +39,9 @@ var _root: Control
 var _toast_t := 0.0
 var _banner_t := 0.0
 var _vitals: Control
+var _boss_box: VBoxContainer
+var _boss_lbl: Label
+var _boss_bar: ProgressBar
 var _right_box: Control
 
 
@@ -64,7 +67,7 @@ func _ready() -> void:
 
 	# --- Arriba al centro: oleada
 	var top := VBoxContainer.new()
-	_place(top, 0.5, 0.0, -200, 14, 400, 80)
+	_place(top, 0.5, 0.0, -200, 14, 400, 120)
 	top.alignment = BoxContainer.ALIGNMENT_BEGIN
 	top.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	root.add_child(top)
@@ -74,6 +77,19 @@ func _ready() -> void:
 	_wave_sub = _label(18, Color(0.85, 0.85, 0.85))
 	_wave_sub.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	top.add_child(_wave_sub)
+	# Barra del jefe (v0.4a6)
+	_boss_box = VBoxContainer.new()
+	_boss_box.visible = false
+	top.add_child(_boss_box)
+	_boss_lbl = _label(18, Color(1.0, 0.6, 0.35))
+	_boss_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_boss_box.add_child(_boss_lbl)
+	_boss_bar = ProgressBar.new()
+	_boss_bar.custom_minimum_size = Vector2(380, 14)
+	_boss_bar.show_percentage = false
+	_boss_bar.add_theme_stylebox_override("background", _flat(Color(0.05, 0.02, 0.02, 0.8), Color(0, 0, 0, 0.9), 1))
+	_boss_bar.add_theme_stylebox_override("fill", _flat(Color(0.85, 0.2, 0.1)))
+	_boss_box.add_child(_boss_bar)
 
 	# --- Arriba a la derecha: Brasas (dinero) y puntuación
 	_money_lbl = _label(34, Color(1.0, 0.72, 0.3))
@@ -385,6 +401,13 @@ func _process(delta: float) -> void:
 		else:
 			_wave_sub.text = "Enemigos restantes: %d" % main.remaining()
 		_score_lbl.text = "Bajas: %d\nPuntos: %d\nFPS: %d" % [main.kills, main.score, Engine.get_frames_per_second()]
+		var bs = main.boss
+		var show_boss: bool = bs != null and is_instance_valid(bs) and not bs.dead
+		_boss_box.visible = show_boss
+		if show_boss:
+			_boss_lbl.text = bs.boss_name
+			_boss_bar.max_value = bs.max_hp
+			_boss_bar.value = maxf(bs.hp, 0.0)
 
 	if player == null:
 		return

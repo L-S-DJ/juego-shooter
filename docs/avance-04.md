@@ -64,6 +64,14 @@ Pedido: mapa con ramificaciones (menos cuadrado), estructuras decorativas (choza
 ### Arte
 Estructuras hechas por código con piezas simples (mismo estilo que v0.4a). Modelos gratuitos CC0 (Kenney, Poly Haven) solo con aprobación de Leonardo.
 
+## 0.4a6 · detalle (pedido de Leonardo: «dale a los nuevos mapas», 2026-12-14)
+- [x] **Ahogado** (mapa 2, desde la ronda 2): 80 de vida, el agua no lo frena.
+- [x] **Puentes que se cortan** (mapa 2): dos puentes de tablas sobre canales, a mitad de los senderos que hacen de atajo (Muelle–Iglesia y Arrozal–Molino). Se cortan desde cualquier extremo por 300 Brasas: las tablas caen, el paso queda cerrado para todos (cuerpo de colisión + celdas bloqueadas en el campo de flujo) y se reparan solos al empezar la ronda siguiente (`world.cut_bridge`, `restore_bridges`). Faroles en cada puente.
+- [x] **Carbonero** (mapa 3, desde la ronda 2): rápido (5,2), 45 de vida; al llegar enciende la mecha 0,7 s y estalla (30 de daño a menos de 3,2 m, no atraviesa muros). Si estalla solo, no paga Brasas.
+- [x] **Jefes** en la ronda 10 y cada 10 (la mitad de criaturas normales esa ronda): **La Madre del pantano** (mapa 2; 1800 de vida × ronda, invoca 3 ahogados cada 8 s, el agua no la frena) y **El Capataz de ceniza** (mapa 3; 2000 de vida × ronda, embiste a 13 m/s tras un aviso de 0,6 s, 25 de daño). Cuernos, luz propia, barra de vida arriba en el HUD, +500 Brasas (×0,88) y botín al morir. El jefe del mapa 1 sigue en 0.4e.
+- [x] Fin de partida con el nombre del lugar (bosque, aldea, mina). Menú con descripciones nuevas.
+- [x] Verificado: prueba nueva **14/14** (puentes, cobro, reparación, ahogado, aparición del jefe en la ronda 10, invocación, +440 Brasas, carbonero estalla/hiere/no paga, el Capataz embiste y hiere) y la de los 3 mapas **48/48**; capturas con ventana. Exportados `build/v0.4a6.exe` (109 357 048 bytes) y `build/v0.4a6.apk` (28 470 112 bytes, firma verificada).
+
 ## 0.4a5 · detalle (pedido de Leonardo, 2026-12-14)
 - [x] **Disparo táctil más fácil:** ayuda de puntería (`player._update_touch_aim`): con la palanca derecha fija la criatura más cercana dentro de un cono de 40° y hasta 18 m (solo si está a la vista); el disparo empieza al tocar la palanca (12 %, antes 35 %) y mantener el dedo repite también con pistola y escopeta. **Disparo automático** (opción, activada por defecto): sin tocar la palanca dispara solo a la criatura visible más cercana a menos de 11 m. Línea de mira roja cuando hay objetivo fijado.
 - [x] **Proporciones táctiles:** palancas y botones medidos con el lado corto de la pantalla (iguales en cualquier teléfono); botones E, R y ARMA en arco sobre la palanca derecha; pausa arriba a la izquierda. En táctil, salud y escudo suben arriba a la izquierda y munición y ranuras van abajo al centro (`hud.set_touch_layout`). Interfaz ×1,3 en el teléfono (`Settings.ui_scale`, `content_scale_factor`).

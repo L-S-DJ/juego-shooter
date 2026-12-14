@@ -146,6 +146,7 @@ var _power_mats: Array[GeometryInstance3D] = []
 var _follow: Array[Node3D] = []       # lluvia y ceniza: siguen al jugador
 var _spinners: Array[Node3D] = []     # rueda del molino
 var _env: Environment
+var _bridge_list: Array[Dictionary] = []   # mapa 2: puentes que se pueden cortar
 
 var rng := RandomNumberGenerator.new()
 var fire_lights: Array[OmniLight3D] = []
@@ -1057,7 +1058,7 @@ func _spawns() -> void:
 		var cands: Array[int] = []
 		for c in N * N:
 			# Segunda fila desde el borde: la criatura nunca nace pegada al muro del bosque.
-			if walk[c] == 1 and blocked[c] == 0 and flow[c] >= 0 and cell_zone[c] == k and _second_row(c):
+			if walk[c] == 1 and blocked[c] == 0 and flow[c] >= 0 and cell_zone[c] == k and _second_row(c) and not _on_bridge(c):
 				cands.append(c)
 		cands.shuffle()
 		var got: Array[Vector3] = []
@@ -2421,6 +2422,10 @@ func _decorate_m2() -> void:
 	_search_crate(_p(16, 40))
 	_search_crate(_p(-4, 36))
 
+	# --- Puentes que se pueden cortar (en los dos senderos que hacen de atajo)
+	_bridge(4)
+	_bridge(5)
+
 
 ## Casa sobre pilotes: plataforma a 1,3 m, paredes de tablas, tejado de paja, escalera y farol.
 func _stilt_house(pos: Vector3, face_to: Vector3) -> Node3D:
@@ -2967,3 +2972,117 @@ func _crystals(pos: Vector3, size: float) -> void:
 	l.position = Vector3(0, size, 0)
 	_solid(r, Vector3(size, size, size), Vector3(0, size * 0.5, 0))
 	_block(pos, size * 0.6)
+
+
+# ------------------------------------------------------------------ v0.4a6: puentes del mapa 2
+## Puente de tablas sobre un canal, a mitad del sendero `pi`. Se corta desde cualquiera de sus
+## dos extremos (300 Brasas): las tablas caen, el paso queda cerrado para todos durante la ronda
+## y se repara solo al empezar la siguiente (main._start_wave → restore_bridges).
+func _bridge(pi: int) -> void:
+	var pts: Array = paths[pi][2]
+	var width: float = float(paths[pi][1])
+	var total := 0.0
+	for i in pts.size() - 1:
+		total += (pts[i] as Vector2).distance_to(pts[i + 1])
+	var half := total * 0.5
+	var mid := Vector2.ZERO
+	var dir := Vector2.RIGHT
+	for i in pts.size() - 1:
+		var a: Vector2 = pts[i]
+		var b: Vector2 = pts[i + 1]
+		var ln := a.distance_to(b)
+		if half <= ln:
+			dir = (b - a) / ln
+			mid = a + dir * half
+			break
+		half -= ln
+	var length := 6.0
+	var pos := Vector3(mid.x, 0, mid.y)
+	var rot := atan2(dir.x, dir.y)
+	var r := _root(pos, rot)
+	# canal de agua oscura bajo el puente
+	var canal := _bx(r, Vector3(width + 14.0, 0.04, length - 1.0), Mats.water(), Vector3(0, 0.03, 0))
+	canal.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	var deck := Node3D.new()
+	r.add_child(deck)
+	var w := _wood()
+	var n := 9
+	for i in n:
+		var z := -length * 0.5 + (float(i) + 0.5) * length / float(n)
+		_bx(deck, Vector3(width - 0.6, 0.12, length / float(n) - 0.08), w, Vector3(0, 0.22, z), Vector3(0, 0, rng.randf_range(-0.03, 0.03)))
+	for x in [-width * 0.5 + 0.2, width * 0.5 - 0.2]:
+		for z in [-length * 0.5, 0.0, length * 0.5]:
+			_cy(r, 0.12, 0.14, 1.4, Mats.bark(), Vector3(x, 0.5, z), Vector3.ZERO, 7)
+		_bx(r, Vector3(0.12, 0.12, length), Mats.bark(), Vector3(x, 1.1, 0))
+	_lamp(r, Vector3(width * 0.5 - 0.2, 1.6, length * 0.5), 1.8, 8.0)
+	_lamp(r, Vector3(-width * 0.5 + 0.2, 1.6, -length * 0.5), 1.8, 8.0)
+	# cuerpo que cierra el paso cuando el puente está cortado
+	var body := StaticBody3D.new()
+	var cs := CollisionShape3D.new()
+	var box := BoxShape3D.new()
+	box.size = Vector3(width + 2.0, 4.0, length - 1.6)
+	cs.shape = box
+	cs.disabled = true
+	body.add_child(cs)
+	r.add_child(body)
+	body.position = Vector3(0, 2.0, 0)
+	# celdas del hueco (para el campo de flujo)
+	var cells: Array[int] = []
+	var basis_inv := Basis(Vector3.UP, rot).inverse()
+	for c in N * N:
+		var local: Vector3 = basis_inv * (cell_center(c) - pos)
+		if absf(local.x) < width * 0.5 + 1.0 and absf(local.z) < (length - 1.6) * 0.5 and walk[c] == 1 and blocked[c] == 0:
+			cells.append(c)
+	var idx := _bridge_list.size()
+	var lbl := _price_label("Puente · cortar 300")
+	r.add_child(lbl)
+	lbl.position = Vector3(0, 2.6, 0)
+	_bridge_list.append({"deck": deck, "shape": cs, "cells": cells, "cut": false})
+	var fwd := Vector3(dir.x, 0, dir.y)
+	for sgn in [-1.0, 1.0]:
+		buyables.append({"type": "bridge", "bridge": idx, "price": 300, "pos": pos + fwd * sgn * (length * 0.5 + 1.2)})
+
+
+func bridge_cut(i: int) -> bool:
+	return i >= 0 and i < _bridge_list.size() and _bridge_list[i]["cut"]
+
+
+func cut_bridge(i: int) -> void:
+	var br: Dictionary = _bridge_list[i]
+	if br["cut"]:
+		return
+	br["cut"] = true
+	(br["shape"] as CollisionShape3D).set_deferred("disabled", false)
+	for c in br["cells"]:
+		blocked[c] = 1
+	var deck: Node3D = br["deck"]
+	var tw := deck.create_tween()
+	tw.tween_property(deck, "position:y", -1.2, 0.7).set_ease(Tween.EASE_IN).set_trans(Tween.TRANS_BACK)
+	tw.parallel().tween_property(deck, "rotation:z", 0.35, 0.7)
+	tw.tween_callback(func() -> void: deck.visible = false)
+	Mats.burst(self, deck.global_position + Vector3(0, 0.5, 0), Color(0.6, 0.75, 0.9), 30, 5.0, 0.25, false)
+	_flow_dirty = true
+	_flow_t = 0.0
+
+
+func restore_bridges() -> void:
+	for br in _bridge_list:
+		if not br["cut"]:
+			continue
+		br["cut"] = false
+		(br["shape"] as CollisionShape3D).set_deferred("disabled", true)
+		for c in br["cells"]:
+			blocked[c] = 0
+		var deck: Node3D = br["deck"]
+		deck.visible = true
+		deck.position.y = 0.0
+		deck.rotation.z = 0.0
+		_flow_dirty = true
+		_flow_t = 0.0
+
+
+func _on_bridge(c: int) -> bool:
+	for br in _bridge_list:
+		if (br["cells"] as Array).has(c):
+			return true
+	return false

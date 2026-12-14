@@ -8,6 +8,12 @@ descripcion: Historia de juego-shooter; la entrada más nueva arriba. Solo se a�
 
 Entrada nueva arriba. Estado actual: [[juego-shooter/ultimo-avance|último avance]].
 
+## 2026-12-14 10:25 · claude-code (Opus 5.5) · v0.4a6 contenido de los mapas 2 y 3
+- Pedido de Leonardo: «dale a los nuevos mapas». Se hizo lo pendiente del brief para los mapas 2 y 3 (los jefes de 2 y 3 no estaban diseñados: se definieron aquí y quedan como provisionales).
+- Mapa 2: enemigo Ahogado, puentes que se cortan (300, se reparan cada ronda), jefe La Madre del pantano (invoca ahogados). Mapa 3: enemigo Carbonero (estalla), jefe El Capataz de ceniza (embiste). Barra de jefe en el HUD, +500 por jefe.
+- Verificación: 14/14 contenido nuevo, 48/48 mapas. Export `v0.4a6.exe` y `v0.4a6.apk`, APK por Tailscale (solo red privada).
+- Costo: una sesión de Claude Code, sin gastos externos.
+
 ## 2026-12-14 01:45 · claude-code (Opus 5.5) · v0.4a5 disparo táctil, menú y mapas 2 y 3
 - Pedido de Leonardo: «es difícil disparar en el APK», mejorar el menú y la proporción de los botones, construir los siguientes niveles, mejorar gráficos y optimizar.
 - Disparo: ayuda de puntería (cono 40°, a la vista), disparo al tocar la palanca, repetición con armas semiautomáticas en táctil y disparo automático opcional (por defecto activado) a menos de 11 m.
