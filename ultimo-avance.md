@@ -19,6 +19,8 @@ descripcion: Estado del shooter: v0.4a7 (armas nuevas, micro secciones, dificult
 - **GitHub (privado):** https://github.com/L-S-DJ/juego-shooter (rama `main`). Colaborador invitado: cremita222 (escritura; debe aceptar la invitación). `build/` no se sube (los .exe pasan de 100 MB).
 - v0.1–v0.3 siguen en `build/`. Nombre del juego: por definir. Venta solo en PC; el APK es una prueba privada.
 
+- **Plan v0.5** (`docs/brief-05.md`, sin código): arte propio con desmembramiento, enemigos y protagonista nuevos, feed de comunidad, cooperativo y mods (hoja de ruta); **aliados, mesa de armero y munición especial** esperan el OK de Leonardo.
+
 ## Entregas vigentes
 - `game/` · 2D (v0.1–v0.2); `game3d/` · 3D (v0.4a7, 3 mapas); `build/` · v0.1 … v0.4a6, v0.4a7 (.exe y .apk)
 - `docs/brief-01` a `brief-04`, `docs/balance-02.md`, `docs/avance-04.md`
@@ -27,7 +29,7 @@ descripcion: Estado del shooter: v0.4a7 (armas nuevas, micro secciones, dificult
 ## Pendientes
 1. Leonardo: probar el APK v0.4a7 en el teléfono (disparo al moverse, TIRAR, micro secciones, dificultad, brillo, jefes, FPS) y `build/v0.4a7.exe` en PC.
 2. Fase **0.4b**: salto y salto ágil (los troncos del Sendero serán saltables).
-3. Fases 0.4c a 0.4e (incluye el jefe del mapa 1, El Guardabosques); que el generador del mapa 3 controle también la Forja y Brebajes cuando existan.
+3. Con OK de Leonardo: fases 0.4c1-0.4c4 de `docs/brief-05.md` (mesa de armero, munición especial, aliados). Luego 0.4c a 0.4e (incluye el jefe del mapa 1, El Guardabosques); que el generador del mapa 3 controle también la Forja y Brebajes cuando existan.
 4. Historia (sesión aparte), GDD, marketing, precios de DLC; acceso anticipado al llegar a Steam.
 
 ## Siguiente paso

@@ -8,6 +8,10 @@ descripcion: Historia de juego-shooter; la entrada más nueva arriba. Solo se a�
 
 Entrada nueva arriba. Estado actual: [[juego-shooter/ultimo-avance|último avance]].
 
+## 2026-12-14 11:55 · claude-code (Opus 5.5) · plan v0.5 (brief-05)
+- Plan sin código: diagnóstico y 4 caminos para el arte (recomendado híbrido), dirección de enemigos (desmembramiento, bulbo con mecha por contacto, bruto con furia) y protagonista robot; feed de comunidad, cooperativo y mods en la hoja de ruta.
+- Aliados (tras jefe y comprables, tope 5), mesa de armero y munición especial: planificados en fases 0.4c1-0.4c4; esperan OK de Leonardo.
+
 ## 2026-12-14 11:35 · claude-code (Opus 5.5) · v0.4a7 lista de mejoras de Leonardo
 - Tirar objetos (botón TIRAR, tocar ranura), 5 armas nuevas, disparo automático solo al moverse, sin línea roja, fango de la Madre y pisotón del Capataz, sin lluvia, botín que caduca a las 2 rondas, micro secciones de 2000 a 10000, pasillos ×1,4, brillo y dificultad Fácil/Normal/Extremo.
 - Verificación: 21/21, 60/60, 14/14, 3/3. Export `v0.4a7.exe` y `v0.4a7.apk`, APK por Tailscale (solo red privada).

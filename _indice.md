@@ -11,7 +11,7 @@ carpeta: juego-shooter
 - 🏠 Inicio: [[Inicio]]
 
 ## Subcarpetas
-- [[juego-shooter/docs/_indice|docs/]] · 10 notas
+- [[juego-shooter/docs/_indice|docs/]] · 11 notas
 
 ## Notas
 - [[juego-shooter/bitacora|bitacora.md]] — --- tipo: nota proyecto: juego-shooter actualizado: 2026-12-14 descripcion: Historia de juego-shooter; la…
