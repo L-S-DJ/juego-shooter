@@ -8,6 +8,9 @@ descripcion: Historia de juego-shooter; la entrada más nueva arriba. Solo se a�
 
 Entrada nueva arriba. Estado actual: [[juego-shooter/ultimo-avance|último avance]].
 
+## 2026-12-14 16:45 · claude-code (Opus 5.5) · plan de arte nuevo (brief-06)
+- Leonardo confirma que v0.4d funciona bien. Plan de la parte A por fases (A1 mecánicas, A2 guía de estilo, A3 modelos por código, A4 prueba con Meshy opcional, A5 resto); sin código, espera OK.
+
 ## 2026-12-14 16:30 · claude-code (Opus 5.5) · v0.4d energía, cercas y modo de prueba
 - Pedido de Leonardo (el arte nuevo se deja para después): energía en los 3 mapas (las armas de pared fuera del inicio la necesitan), cercas eléctricas con interruptor, Cofre del núcleo con el Desintegrador (pide todo abierto y energía), mesa de armaduras (vida, escudo, velocidad, resistencia, regeneración) y modo de prueba (inmortal, Brasas infinitas, panel F1/PRUEBA).
 - Verificación: 38/38 nuevas + 31/31, 21/21, 14/14, 60/60, puntería OK. Cerca encendida 59-61 FPS en PC. Export `v0.4d.exe` y `v0.4d.apk`, APK por Tailscale (solo red privada).
