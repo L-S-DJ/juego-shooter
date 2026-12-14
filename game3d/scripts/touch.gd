@@ -1,14 +1,16 @@
 extends CanvasLayer
 ## Controles táctiles (v0.4a4, para la prueba en Android).
 ## - Palanca izquierda (flotante, mitad izquierda): moverse; al fondo, correr.
-## - Palanca derecha (flotante, mitad derecha): apuntar; pasado el 35 %, dispara.
+## - Palanca derecha (flotante, mitad derecha): apuntar y disparar en cuanto se toca (v0.4a5).
+##   La ayuda de puntería de player.gd fija la criatura más cercana en esa dirección.
+## - Tamaños relativos al lado corto de la pantalla (u), iguales en cualquier teléfono.
 ## - Botones: E (comprar / recoger), R (recargar), arma siguiente y pausa.
 ## Se lee InputEventScreenTouch/Drag directamente para soportar varios dedos a la vez.
 
 var player                      # player.gd
 var main                        # main.gd
 
-const FIRE_AT := 0.35
+const FIRE_AT := 0.12
 const SPRINT_AT := 0.92
 
 var _pad: Control
@@ -34,19 +36,37 @@ func _vs() -> Vector2:
 	return get_viewport().get_visible_rect().size
 
 
+func _u() -> float:
+	var v := _vs()
+	return minf(v.x, v.y)
+
+
 func _radius() -> float:
+	return _u() * 0.17
+
+
+## Reposo de las palancas: abajo a cada lado, separadas del borde.
+func _rest_left() -> Vector2:
+	var u := _u()
+	return Vector2(u * 0.30, _vs().y - u * 0.30)
+
+
+func _rest_right() -> Vector2:
+	var u := _u()
 	var v := _vs()
-	return minf(v.x, v.y) * 0.13
+	return Vector2(v.x - u * 0.30, v.y - u * 0.30)
 
 
+## Botones en arco sobre la palanca derecha (al alcance del pulgar) y pausa arriba a la izquierda.
 func _buttons() -> Dictionary:
-	var v := _vs()
-	var r := v.y * 0.07
+	var u := _u()
+	var c := _rest_right()
+	var r := u * 0.075
 	return {
-		"interact": [Vector2(v.x * 0.70, v.y * 0.42), r * 1.15, "E"],
-		"reload": [Vector2(v.x * 0.80, v.y * 0.32), r, "R"],
-		"swap": [Vector2(v.x * 0.91, v.y * 0.26), r, "ARMA"],
-		"pause": [Vector2(v.x * 0.05, v.y * 0.09), r * 0.75, "II"],
+		"interact": [c + Vector2(-u * 0.43, -u * 0.05), r * 1.3, "E"],
+		"reload": [c + Vector2(-u * 0.34, -u * 0.30), r, "R"],
+		"swap": [c + Vector2(-u * 0.08, -u * 0.42), r, "ARMA"],
+		"pause": [Vector2(u * 0.08, u * 0.08), r * 0.8, "II"],
 	}
 
 
@@ -197,15 +217,20 @@ func _on_draw() -> void:
 	var ring := Color(1, 1, 1, 0.22)
 	var knob := Color(1.0, 0.85, 0.6, 0.45)
 	# Palancas: en reposo se dibujan en su sitio habitual, tenues.
-	var lb: Vector2 = _left["base"] if _left["id"] >= 0 else Vector2(v.x * 0.15, v.y * 0.74)
+	var lb: Vector2 = _left["base"] if _left["id"] >= 0 else _rest_left()
 	var lp: Vector2 = _left["pos"] if _left["id"] >= 0 else lb
-	var rb: Vector2 = _right["base"] if _right["id"] >= 0 else Vector2(v.x * 0.84, v.y * 0.62)
+	var rb: Vector2 = _right["base"] if _right["id"] >= 0 else _rest_right()
 	var rp: Vector2 = _right["pos"] if _right["id"] >= 0 else rb
 	_pad.draw_arc(lb, r, 0, TAU, 40, ring, 3.0, true)
 	_pad.draw_circle(lp, r * 0.42, knob)
 	var fire_col := Color(1.0, 0.4, 0.2, 0.5) if (_right["vec"] as Vector2).length() >= FIRE_AT else knob
 	_pad.draw_arc(rb, r, 0, TAU, 40, ring, 3.0, true)
 	_pad.draw_circle(rp, r * 0.42, fire_col)
+	if _right["id"] < 0:
+		var fs0 := int(r * 0.26)
+		var t0 := "DISPARAR"
+		var sz0 := _font.get_string_size(t0, HORIZONTAL_ALIGNMENT_CENTER, -1, fs0)
+		_pad.draw_string(_font, rb + Vector2(-sz0.x * 0.5, fs0 * 0.35), t0, HORIZONTAL_ALIGNMENT_CENTER, -1, fs0, Color(1, 0.9, 0.75, 0.55))
 	var bs := _buttons()
 	var held: Array = _btn_down.values()
 	for bname in bs:

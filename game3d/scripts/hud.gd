@@ -38,6 +38,8 @@ var _money_lbl: Label
 var _root: Control
 var _toast_t := 0.0
 var _banner_t := 0.0
+var _vitals: Control
+var _right_box: Control
 
 
 func _ready() -> void:
@@ -86,6 +88,7 @@ func _ready() -> void:
 	# --- Abajo a la izquierda: escudo y salud
 	var vitals := VBoxContainer.new()
 	_place(vitals, 0.0, 1.0, 24, -90, 360, 70)
+	_vitals = vitals
 	vitals.add_theme_constant_override("separation", 6)
 	root.add_child(vitals)
 	var sh_row := _bar_row(Color(0.25, 0.6, 1.0))
@@ -100,6 +103,7 @@ func _ready() -> void:
 	# --- Abajo a la derecha: munición + ranuras
 	var right := VBoxContainer.new()
 	_place(right, 1.0, 1.0, -460, -175, 440, 155)
+	_right_box = right
 	right.alignment = BoxContainer.ALIGNMENT_END
 	right.add_theme_constant_override("separation", 4)
 	root.add_child(right)
@@ -222,6 +226,13 @@ func _ready() -> void:
 	pl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	pbox.add_child(pl)
 	_pause_panel.visible = false
+
+
+## Táctil (v0.4a5): las esquinas de abajo quedan libres para las palancas. Salud y escudo
+## suben arriba a la izquierda (junto a la pausa) y munición y ranuras van abajo al centro.
+func set_touch_layout() -> void:
+	_place(_vitals, 0.0, 0.0, 96, 14, 300, 70)
+	_place(_right_box, 0.5, 1.0, -230, -172, 460, 162)
 
 
 # ------------------------------------------------------------------ utilidades

@@ -282,3 +282,25 @@ func _build_all() -> void:
 		var v := sin(TAU * 55.0 * t) * 0.5 + sin(TAU * 55.25 * t) * 0.5 + sin(TAU * 82.5 * t) * 0.25 + sin(TAU * 110.125 * t) * 0.12
 		drone[i] = v * (0.6 + 0.4 * sin(TAU * t / 8.0)) * 0.35
 	streams["drone"] = _to_stream(drone, true)
+
+	# Lluvia (bucle): ruido claro con gotas sueltas (v0.4a5, mapa 2)
+	var rain := _buf(4.0)
+	var hp := 0.0
+	var prev := 0.0
+	for i in rain.size():
+		var nn := _n()
+		hp = 0.6 * (hp + nn - prev)
+		prev = nn
+		var drop := 0.0
+		if _rng.randf() < 0.0009:
+			drop = _rng.randf_range(0.3, 0.8)
+		rain[i] = hp * 0.16 + drop * (1.0 if _rng.randf() < 0.5 else -1.0)
+	streams["rain"] = _to_stream(rain, true)
+
+	# Generador (bucle): zumbido grave con golpeteo del motor (mapa 3)
+	var gen := _buf(2.0)
+	for i in gen.size():
+		var t := float(i) / RATE
+		var thump := pow(maxf(sin(TAU * 8.0 * t), 0.0), 6.0)
+		gen[i] = (sin(TAU * 50.0 * t) * 0.35 + sin(TAU * 100.0 * t) * 0.15 + _n() * 0.05) * (0.6 + 0.4 * thump)
+	streams["generator"] = _to_stream(gen, true)

@@ -1,12 +1,21 @@
 ---
 tipo: nota
 proyecto: juego-shooter
-actualizado: 2026-12-13
+actualizado: 2026-12-14
 descripcion: Historia de juego-shooter; la entrada más nueva arriba. Solo se añade.
 ---
 # juego-shooter · bitácora
 
 Entrada nueva arriba. Estado actual: [[juego-shooter/ultimo-avance|último avance]].
+
+## 2026-12-14 01:45 · claude-code (Opus 5.5) · v0.4a5 disparo táctil, menú y mapas 2 y 3
+- Pedido de Leonardo: «es difícil disparar en el APK», mejorar el menú y la proporción de los botones, construir los siguientes niveles, mejorar gráficos y optimizar.
+- Disparo: ayuda de puntería (cono 40°, a la vista), disparo al tocar la palanca, repetición con armas semiautomáticas en táctil y disparo automático opcional (por defecto activado) a menos de 11 m.
+- Menú en dos columnas y tarjetas de mapa; interfaz ×1,3 en el teléfono; botones táctiles medidos con el lado corto de la pantalla; HUD reubicado en táctil.
+- Mapas 2 «Aldea anegada» (agua que frena, lluvia, pilotes, molino) y 3 «Minas de ceniza» (túneles, vías, vagonetas, generador que da luz, curación y munición). Se adelantaron de v0.5/v0.6; faltan jefes y enemigos propios.
+- Optimización: suelo en losas, 3D al 75 % en el teléfono, sombra simple en calidad baja. Ajuste de brillo para el renderizador del teléfono.
+- Verificación: 48/48 en los 3 mapas, 3/3 puntería, capturas Forward+ y mobile. Export: `v0.4a5.exe` y `v0.4a5.apk` (firmado, verificado), compartido por Tailscale (solo red privada).
+- Costo: una sesión de Claude Code, sin gastos externos.
 
 ## 2026-12-14 01:06 · claude-code (Opus 5.5) · v0.4a4 estilo pintado, táctil y APK
 - Pedido de Leonardo: mejora gráfica «estilo Minigore de dibujo mezclado con realismo» y APK para Android compartido por Tailscale.

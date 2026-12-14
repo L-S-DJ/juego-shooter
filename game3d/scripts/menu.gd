@@ -1,20 +1,25 @@
 extends Control
 ## Menú principal del modo supervivencia: Jugar (elegir mapa), Opciones, Controles, Salir.
 ## Todo se construye por código. Las opciones se guardan con settings.gd.
+## v0.4a5: dos columnas (título | tarjeta con la página), botones más grandes y proporcionados;
+## en el teléfono toda la interfaz se agranda (Settings.ui_scale) y los controles se explican táctiles.
 
 const Settings := preload("res://scripts/settings.gd")
+const WorldScript := preload("res://scripts/world.gd")
 const GAME_SCENE := "res://scenes/main.tscn"
-const VERSION := "v0.4a4 · prototipo"
+const VERSION := "v0.4a5 · prototipo"
 const CONTROLS := "WASD · mover\nShift · correr\nRatón · apuntar\nClic izquierdo · disparar o usar\nR · recargar\n1-5 o rueda · elegir ranura\nE · recoger, comprar o abrir zonas\nG · soltar · Tab · inventario\nRetroceso · saltar el descanso\nEsc · pausa"
+const CONTROLS_TOUCH := "Palanca izquierda · moverse (al fondo, correr)\nPalanca derecha · apuntar y disparar\nAyuda de puntería: fija la criatura más cercana\nDisparo automático: sin tocar, dispara a lo que esté cerca\nE · recoger, comprar o abrir zonas\nR · recargar · ARMA · cambiar de arma\nII · pausa"
 
-## Mapas del modo supervivencia; los que no tienen escena aún aparecen como «Próximamente».
+## Mapas del modo supervivencia (el índice es world.gd map_id).
 const MAPS := [
-	{"name": "Bosque tenebroso", "desc": "Niebla, árboles en llamas y ocho zonas que se abren con Brasas.", "ready": true},
-	{"name": "Aldea anegada", "desc": "Casas sobre pilotes, agua y lluvia. (v0.5)", "ready": false},
-	{"name": "Minas de ceniza", "desc": "Túneles, vagonetas y un generador de luz. (v0.6)", "ready": false},
+	{"name": "Bosque tenebroso", "desc": "Niebla, árboles en llamas y ocho zonas que se abren con Brasas.", "color": Color(1.0, 0.55, 0.2)},
+	{"name": "Aldea anegada", "desc": "Casas sobre pilotes, lluvia y agua que frena a todos. Cinco zonas.", "color": Color(0.4, 0.7, 1.0)},
+	{"name": "Minas de ceniza", "desc": "Túneles y vagonetas. Encienda el generador: sin luz no hay curación ni munición.", "color": Color(1.0, 0.35, 0.15)},
 ]
 
 var _pages: Dictionary = {}
+var _card: PanelContainer
 
 
 func _ready() -> void:
@@ -23,7 +28,7 @@ func _ready() -> void:
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	set_anchors_preset(Control.PRESET_FULL_RECT)
 	_background()
-	_title()
+	_layout()
 	_pages["main"] = _page_main()
 	_pages["maps"] = _page_maps()
 	_pages["options"] = _page_options()
@@ -36,6 +41,7 @@ func _ready() -> void:
 func show_page(id: String) -> void:
 	for k in _pages:
 		_pages[k].visible = k == id
+	_card.reset_size()
 	var first := _first_button(_pages[id])
 	if first != null:
 		first.grab_focus()
@@ -103,67 +109,125 @@ void fragment(){
 	resized.connect(func() -> void: em.position = Vector2(size.x * 0.5, size.y + 40.0))
 
 
-func _title() -> void:
-	var box := VBoxContainer.new()
-	box.position = Vector2(90, 70)
-	add_child(box)
-	var t := _label(64, Color(1.0, 0.72, 0.4))
+func _layout() -> void:
+	var margin := MarginContainer.new()
+	margin.set_anchors_preset(Control.PRESET_FULL_RECT)
+	for side in ["left", "right", "top", "bottom"]:
+		margin.add_theme_constant_override("margin_" + side, 56 if side in ["left", "right"] else 36)
+	add_child(margin)
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 40)
+	margin.add_child(row)
+
+	# Columna izquierda: título
+	var left := VBoxContainer.new()
+	left.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	left.size_flags_stretch_ratio = 0.9
+	left.alignment = BoxContainer.ALIGNMENT_CENTER
+	row.add_child(left)
+	var t := _label(80, Color(1.0, 0.72, 0.4))
 	t.text = "SUPERVIVENCIA"
-	box.add_child(t)
-	var sub := _label(20, Color(0.75, 0.8, 0.8))
-	sub.text = "Resista las rondas. Gane Brasas. Abra el bosque."
-	box.add_child(sub)
-	var v := _label(13, Color(0.5, 0.5, 0.5))
+	t.add_theme_constant_override("shadow_offset_y", 5)
+	t.clip_text = true   # sin ancho mínimo: el tamaño de letra se ajusta a la columna
+	left.add_child(t)
+	left.resized.connect(func() -> void:
+		t.add_theme_font_size_override("font_size", clampi(int(left.size.x / 8.4), 34, 80)))
+	var line := ColorRect.new()
+	line.color = Color(1.0, 0.55, 0.2, 0.7)
+	line.custom_minimum_size = Vector2(0, 4)
+	left.add_child(line)
+	var sub := _label(24, Color(0.8, 0.84, 0.84))
+	sub.text = "Resista las rondas. Gane Brasas.\nAbra el mapa zona por zona."
+	left.add_child(sub)
+	var v := _label(16, Color(0.55, 0.55, 0.55))
 	v.text = VERSION
-	v.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
-	v.position = Vector2(-200, -34)
-	v.size = Vector2(180, 24)
-	v.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-	add_child(v)
+	left.add_child(v)
+
+	# Columna derecha: tarjeta con la página actual
+	var right := CenterContainer.new()
+	right.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	right.size_flags_stretch_ratio = 1.1
+	row.add_child(right)
+	_card = PanelContainer.new()
+	var st := _flat(Color(0.03, 0.025, 0.02, 0.78), Color(1.0, 0.6, 0.3, 0.35), 2)
+	st.set_corner_radius_all(14)
+	st.set_content_margin_all(26)
+	_card.add_theme_stylebox_override("panel", st)
+	right.add_child(_card)
 
 
 # ------------------------------------------------------------------ páginas
-func _page(width: float = 420.0) -> VBoxContainer:
+func _page(width: float = 520.0) -> VBoxContainer:
 	var p := VBoxContainer.new()
-	p.position = Vector2(90, 260)
-	p.custom_minimum_size = Vector2(width, 0)
-	p.add_theme_constant_override("separation", 12)
-	add_child(p)
+	# En el teléfono (interfaz ×1,3) la tarjeta es más estrecha para que quepa al lado del título.
+	p.custom_minimum_size = Vector2(width * (0.78 if Settings.touch_controls() else 1.0), 0)
+	p.add_theme_constant_override("separation", 14)
+	_card.add_child(p)
 	return p
+
+
+func _header(p: VBoxContainer, text: String) -> void:
+	var h := _label(34, Color(1.0, 0.8, 0.55))
+	h.text = text
+	p.add_child(h)
 
 
 func _page_main() -> Control:
 	var p := _page()
-	p.add_child(_button("Jugar", func() -> void: show_page("maps")))
+	p.add_child(_button("Jugar", func() -> void: show_page("maps"), true))
 	p.add_child(_button("Opciones", func() -> void: show_page("options")))
 	p.add_child(_button("Controles", func() -> void: show_page("controls")))
-	p.add_child(_button("Salir", func() -> void: get_tree().quit()))
+	if not Settings.is_mobile():
+		p.add_child(_button("Salir", func() -> void: get_tree().quit()))
 	return p
 
 
 func _page_maps() -> Control:
-	var p := _page(560.0)
-	var h := _label(28, Color(1.0, 0.8, 0.55))
-	h.text = "Elija un mapa"
-	p.add_child(h)
-	for m in MAPS:
-		var b := _button(m["name"] if m["ready"] else "%s · Próximamente" % m["name"], start_game if m["ready"] else func() -> void: pass)
-		b.disabled = not m["ready"]
-		p.add_child(b)
-		var d := _label(14, Color(0.7, 0.72, 0.72) if m["ready"] else Color(0.45, 0.45, 0.45))
-		d.text = m["desc"]
-		p.add_child(d)
+	var p := _page(640.0)
+	_header(p, "Elija un mapa")
+	for i in MAPS.size():
+		p.add_child(_map_card(i))
 	p.add_child(_button("Volver", func() -> void: show_page("main")))
 	return p
 
 
-func _page_options() -> Control:
-	var p := _page(520.0)
-	var h := _label(28, Color(1.0, 0.8, 0.55))
-	h.text = "Opciones"
-	p.add_child(h)
+## Tarjeta de mapa: franja de color, nombre grande y descripción. Se toca entera.
+func _map_card(i: int) -> Button:
+	var m: Dictionary = MAPS[i]
+	var b := _button("", func() -> void: start_game(i))
+	b.custom_minimum_size = Vector2(0, 106 if Settings.touch_controls() else 100)
+	var hb := HBoxContainer.new()
+	hb.set_anchors_preset(Control.PRESET_FULL_RECT)
+	hb.offset_left = 14
+	hb.offset_right = -14
+	hb.add_theme_constant_override("separation", 16)
+	hb.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	b.add_child(hb)
+	var sw := ColorRect.new()
+	sw.color = m["color"]
+	sw.custom_minimum_size = Vector2(8, 0)
+	sw.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	hb.add_child(sw)
+	var vb := VBoxContainer.new()
+	vb.alignment = BoxContainer.ALIGNMENT_CENTER
+	vb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	vb.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	hb.add_child(vb)
+	var n := _label(28, Color(0.95, 0.9, 0.82))
+	n.text = "%d · %s" % [i + 1, m["name"]]
+	vb.add_child(n)
+	var d := _label(17, Color(0.7, 0.72, 0.72))
+	d.text = m["desc"]
+	d.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	vb.add_child(d)
+	return b
 
-	var vl := _label(18, Color.WHITE)
+
+func _page_options() -> Control:
+	var p := _page(560.0)
+	_header(p, "Opciones")
+
+	var vl := _label(22, Color.WHITE)
 	vl.text = "Volumen general"
 	p.add_child(vl)
 	var vol := HSlider.new()
@@ -171,45 +235,47 @@ func _page_options() -> Control:
 	vol.max_value = 1.0
 	vol.step = 0.05
 	vol.value = float(Settings.value("volumen"))
-	vol.custom_minimum_size = Vector2(400, 28)
+	vol.custom_minimum_size = Vector2(400, 40)
 	vol.value_changed.connect(func(v: float) -> void: Settings.set_value("volumen", v))
 	p.add_child(vol)
 
-	var ql := _label(18, Color.WHITE)
+	var ql := _label(22, Color.WHITE)
 	ql.text = "Calidad gráfica"
 	p.add_child(ql)
 	var q := OptionButton.new()
 	q.add_item("Alta (niebla volumétrica, reflejos, sombras de fuego)")
-	q.add_item("Baja (para equipos modestos)")
+	q.add_item("Baja (teléfonos y equipos modestos)")
 	q.selected = 0 if Settings.high_quality() else 1
-	q.add_theme_font_size_override("font_size", 16)
+	q.custom_minimum_size = Vector2(0, 52)
+	q.add_theme_font_size_override("font_size", 20)
 	q.item_selected.connect(func(i: int) -> void: Settings.set_value("calidad", "alta" if i == 0 else "baja"))
 	p.add_child(q)
 
-	var fs := CheckBox.new()
-	fs.text = "Pantalla completa"
-	fs.add_theme_font_size_override("font_size", 18)
-	fs.button_pressed = bool(Settings.value("pantalla_completa"))
-	fs.toggled.connect(func(on: bool) -> void: Settings.set_value("pantalla_completa", on))
-	p.add_child(fs)
+	var af := _check("Disparo automático (controles táctiles)", bool(Settings.value("auto_disparo")))
+	af.toggled.connect(func(on: bool) -> void: Settings.set_value("auto_disparo", on))
+	p.add_child(af)
+
+	if not Settings.is_mobile():
+		var fs := _check("Pantalla completa", bool(Settings.value("pantalla_completa")))
+		fs.toggled.connect(func(on: bool) -> void: Settings.set_value("pantalla_completa", on))
+		p.add_child(fs)
 
 	p.add_child(_button("Volver", func() -> void: show_page("main")))
 	return p
 
 
 func _page_controls() -> Control:
-	var p := _page(520.0)
-	var h := _label(28, Color(1.0, 0.8, 0.55))
-	h.text = "Controles"
-	p.add_child(h)
-	var c := _label(18, Color(0.85, 0.85, 0.85))
-	c.text = CONTROLS
+	var p := _page(600.0)
+	_header(p, "Controles")
+	var c := _label(21, Color(0.85, 0.85, 0.85))
+	c.text = CONTROLS_TOUCH if Settings.touch_controls() else CONTROLS
 	p.add_child(c)
 	p.add_child(_button("Volver", func() -> void: show_page("main")))
 	return p
 
 
-func start_game() -> void:
+func start_game(i: int = 0) -> void:
+	WorldScript.map_id = i
 	get_tree().change_scene_to_file(GAME_SCENE)
 
 
@@ -230,17 +296,26 @@ func _flat(c: Color, border: Color, bw: int) -> StyleBoxFlat:
 	s.bg_color = c
 	s.border_color = border
 	s.set_border_width_all(bw)
-	s.set_corner_radius_all(6)
-	s.set_content_margin_all(10)
+	s.set_corner_radius_all(10)
+	s.set_content_margin_all(12)
 	return s
 
 
-func _button(text: String, cb: Callable) -> Button:
+func _check(text: String, on: bool) -> CheckBox:
+	var cb := CheckBox.new()
+	cb.text = text
+	cb.add_theme_font_size_override("font_size", 20)
+	cb.custom_minimum_size = Vector2(0, 48)
+	cb.button_pressed = on
+	return cb
+
+
+func _button(text: String, cb: Callable, primary: bool = false) -> Button:
 	var b := Button.new()
 	b.text = text
-	b.alignment = HORIZONTAL_ALIGNMENT_LEFT
-	b.custom_minimum_size = Vector2(0, 52)
-	b.add_theme_font_size_override("font_size", 24)
+	b.alignment = HORIZONTAL_ALIGNMENT_CENTER
+	b.custom_minimum_size = Vector2(0, 68 if primary else 60)
+	b.add_theme_font_size_override("font_size", 30 if primary else 26)
 	b.add_theme_color_override("font_color", Color(0.92, 0.88, 0.8))
 	b.add_theme_color_override("font_hover_color", Color(1.0, 0.85, 0.55))
 	b.add_theme_color_override("font_disabled_color", Color(0.45, 0.45, 0.45))

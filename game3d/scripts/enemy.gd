@@ -199,6 +199,8 @@ func _physics_process(delta: float) -> void:
 
 	# «Despertar»: los primeros 2 s tras salir de la tierra caminan al 70 %.
 	var spd := speed * (0.7 if _t < 2.0 else 1.0)
+	if nav != null:
+		spd *= nav.slow_factor(global_position)
 	var reach := dist <= attack_range and _clear_to_target()
 	if not reach:
 		velocity.x = move.x * spd

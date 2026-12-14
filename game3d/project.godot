@@ -5,7 +5,7 @@ config_version=5
 
 [application]
 
-config/name="Juego Shooter v0.4a4 - Supervivencia"
+config/name="Juego Shooter v0.4a5 - Supervivencia"
 run/main_scene="res://scenes/menu.tscn"
 config/features=PackedStringArray("4.7", "Forward Plus")
 

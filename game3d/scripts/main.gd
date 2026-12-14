@@ -1,6 +1,6 @@
 extends Node3D
-## v0.4a · Modo supervivencia, mapa 1 "Bosque tenebroso": rondas, Brasas (dinero),
-## zonas que se compran, armas de pared y HUD.
+## v0.4a · Modo supervivencia: rondas, Brasas (dinero), zonas que se compran, armas de pared y HUD.
+## v0.4a5: tres mapas (world.gd map_id): Bosque tenebroso, Aldea anegada y Minas de ceniza.
 
 const WorldScript := preload("res://scripts/world.gd")
 const PlayerScript := preload("res://scripts/player.gd")
@@ -55,6 +55,11 @@ func _ready() -> void:
 	game.process_mode = Node.PROCESS_MODE_PAUSABLE
 	add_child(game)
 
+	if Settings.is_mobile():
+		# Teléfono: el 3D se dibuja al 75 % y se escala (la interfaz sigue nítida).
+		get_viewport().scaling_3d_mode = Viewport.SCALING_3D_MODE_BILINEAR
+		get_viewport().scaling_3d_scale = 0.75
+
 	world = Node3D.new()
 	world.set_script(WorldScript)
 	game.add_child(world)
@@ -97,11 +102,13 @@ func _ready() -> void:
 		touch.player = player   # antes de add_child: _ready() los necesita
 		touch.main = self
 		add_child(touch)
+		hud.set_touch_layout()
 
 	_initial_loot()
 	if not Settings.touch_controls():
 		Input.mouse_mode = Input.MOUSE_MODE_CONFINED_HIDDEN
-	hud.banner("El bosque arde. Sobreviva a las hordas.", 4.0)
+	hud.banner(["El bosque arde. Sobreviva a las hordas.", "La aldea se hunde. El agua frena a todos.",
+		"Mina a oscuras. Encienda el generador."][WorldScript.map_id], 4.0)
 	hud.toast("Gane Brasas con cada impacto y baja. Abra zonas y compre armas con E.")
 
 
@@ -194,6 +201,20 @@ func try_buy(b: Dictionary) -> void:
 	if b["type"] == "search":
 		player.start_search(b)
 		return
+	if b.get("power", false) and not world.powered:
+		Sfx.play("empty", null, -2.0, 0.0)
+		hud.toast("Sin energía: encienda el generador (Sala del generador)")
+		return
+	if b["type"] == "generator":
+		if money < price:
+			_no_money(price)
+			return
+		money -= price
+		hud.money_pop(-price)
+		world.power_on()
+		Sfx.play("door", b["pos"], 2.0, 0.0)
+		hud.banner("Generador encendido: hay luz, curación y munición", 3.0)
+		return
 	if b["type"] == "heal" and player.health >= player.max_health:
 		hud.toast("Su salud ya está al máximo")
 		return
@@ -276,6 +297,10 @@ func _no_money(price: int) -> void:
 ## Precio que se muestra en el aviso de compra (la munición cuesta la mitad).
 func buy_label(b: Dictionary) -> String:
 	var used: bool = b.has("used") and b["used"] == wave
+	if b["type"] == "generator":
+		return "[E] Encender el generador · %d Brasas" % b["price"]
+	if b.get("power", false) and not world.powered:
+		return "Sin energía · encienda el generador"
 	match b["type"]:
 		"search":
 			return "Caja registrada (se repone en la próxima ronda)" if used else "[E] Registrar caja"

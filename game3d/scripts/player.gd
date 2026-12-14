@@ -8,6 +8,7 @@ signal message(text: String)
 
 const Mats := preload("res://scripts/materials.gd")
 const Items := preload("res://scripts/items.gd")
+const Settings := preload("res://scripts/settings.gd")
 const PickupScript := preload("res://scripts/pickup.gd")
 
 const SPEED := 6.5
@@ -39,6 +40,10 @@ var _search_b: Dictionary = {}
 var aim_point := Vector3.ZERO
 var touch_mode := false                 # controles táctiles (touch.gd fija touch_aim)
 var touch_aim := Vector2.ZERO           # dirección de la palanca derecha (x, z)
+var auto_fire := false                  # táctil: dispara solo al objetivo fijado (sin palanca)
+var auto_target = null                  # táctil: criatura fijada por la ayuda de puntería
+var _assist_t := 0.0
+var _aim_line: MeshInstance3D
 
 var camera: Camera3D
 var main                               # main.gd
@@ -267,6 +272,8 @@ func _physics_process(delta: float) -> void:
 	var spd := SPRINT if Input.is_action_pressed("sprint") and not using else SPEED
 	if using:
 		spd *= 0.45
+	if main != null and main.world != null:
+		spd *= main.world.slow_factor(global_position)
 	var target_v := Vector3(input.x, 0, input.y) * spd
 	velocity.x = move_toward(velocity.x, target_v.x, delta * 60.0)
 	velocity.z = move_toward(velocity.z, target_v.z, delta * 60.0)
@@ -305,14 +312,7 @@ func _update_aim() -> void:
 	if camera == null:
 		return
 	if touch_mode:
-		# Palanca derecha: apunta en esa dirección; si se suelta, mira hacia donde camina.
-		var d := touch_aim
-		if d.length() < 0.15:
-			d = Vector2(velocity.x, velocity.z)
-			if d.length() < 0.5:
-				return
-		d = d.normalized()
-		aim_point = Vector3(global_position.x + d.x * 8.0, 1.15, global_position.z + d.y * 8.0)
+		_update_touch_aim()
 		return
 	var mp := get_viewport().get_mouse_position()
 	var from := camera.project_ray_origin(mp)
@@ -323,9 +323,101 @@ func _update_aim() -> void:
 		aim_point = hit
 
 
+## Táctil (v0.4a5): ayuda de puntería. Con la palanca derecha, fija la criatura más cercana
+## dentro de un cono de 40°; sin palanca, fija la más cercana a menos de 11 m y dispara sola
+## (opción «Disparo automático»). Solo criaturas a la vista (sin muro en medio).
+func _update_touch_aim() -> void:
+	var stick := touch_aim
+	var held := stick.length() >= 0.15
+	_assist_t -= get_physics_process_delta_time()
+	if _assist_t <= 0.0 or (auto_target != null and not _target_ok(auto_target)):
+		_assist_t = 0.1
+		auto_target = _pick_target(stick.normalized() if held else Vector2.ZERO)
+	auto_fire = false
+	if auto_target != null and _target_ok(auto_target):
+		var tp: Vector3 = auto_target.global_position
+		aim_point = Vector3(tp.x, 1.15, tp.z)
+		auto_fire = not held and bool(Settings.value("auto_disparo"))
+	elif held:
+		var d := stick.normalized()
+		aim_point = Vector3(global_position.x + d.x * 8.0, 1.15, global_position.z + d.y * 8.0)
+	else:
+		auto_target = null
+		var mv := Vector2(velocity.x, velocity.z)
+		if mv.length() > 0.5:
+			mv = mv.normalized()
+			aim_point = Vector3(global_position.x + mv.x * 8.0, 1.15, global_position.z + mv.y * 8.0)
+	_update_aim_line(held or auto_target != null)
+
+
+func _target_ok(e) -> bool:
+	return is_instance_valid(e) and e.get("dead") == false and e.global_position.distance_to(global_position) < 20.0
+
+
+func _pick_target(dir: Vector2) -> Variant:
+	if main == null or main.world == null:
+		return null
+	var best = null
+	var best_score := INF
+	var max_d := 18.0 if dir != Vector2.ZERO else 11.0
+	for e in main.world.enemy_list():
+		if not is_instance_valid(e) or e.get("dead") != false:
+			continue
+		var to: Vector3 = e.global_position - global_position
+		to.y = 0.0
+		var dist := to.length()
+		if dist > max_d or dist < 0.1:
+			continue
+		var score := dist
+		if dir != Vector2.ZERO:
+			var ang := absf(Vector2(to.x, to.z).angle_to(dir))
+			if ang > deg_to_rad(40.0):
+				continue
+			score = dist * (1.0 + ang * 2.5)
+		if score < best_score and _in_sight(e):
+			best_score = score
+			best = e
+	return best
+
+
+func _in_sight(e) -> bool:
+	var q := PhysicsRayQueryParameters3D.create(global_position + Vector3(0, 1.1, 0), e.global_position + Vector3(0, 1.0, 0), 1, [get_rid()])
+	return get_world_3d().direct_space_state.intersect_ray(q).is_empty()
+
+
+## Línea de mira (solo táctil): del arma hacia el objetivo, roja si hay criatura fijada.
+func _update_aim_line(show: bool) -> void:
+	if _aim_line == null:
+		_aim_line = MeshInstance3D.new()
+		var bm := BoxMesh.new()
+		bm.size = Vector3(0.06, 0.02, 1.0)
+		_aim_line.mesh = bm
+		var m := StandardMaterial3D.new()
+		m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		m.albedo_color = Color(1.0, 0.85, 0.5, 0.35)
+		m.no_depth_test = true
+		_aim_line.material_override = m
+		_aim_line.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		_aim_line.top_level = true
+		add_child(_aim_line)
+	_aim_line.visible = show
+	if not show:
+		return
+	var a := global_position + Vector3(0, 1.1, 0)
+	var b := Vector3(aim_point.x, 1.1, aim_point.z)
+	var ln := minf(a.distance_to(b), 12.0)
+	if ln < 0.3:
+		_aim_line.visible = false
+		return
+	var d := (b - a).normalized()
+	_aim_line.global_transform = Transform3D(Basis.looking_at(d, Vector3.UP).scaled(Vector3(1, 1, ln)), a + d * ln * 0.5)
+	(_aim_line.material_override as StandardMaterial3D).albedo_color = Color(1.0, 0.3, 0.2, 0.55) if auto_target != null else Color(1.0, 0.85, 0.5, 0.3)
+
+
 func _update_fire() -> void:
-	var pressed := Input.is_action_pressed("fire")
-	var just := pressed and not _trigger_held
+	var pressed: bool = Input.is_action_pressed("fire") or (auto_fire and current_item().get("kind", "") != "consumable")
+	var just: bool = pressed and not _trigger_held
 	_trigger_held = pressed
 	if not pressed:
 		return
@@ -337,7 +429,8 @@ func _update_fire() -> void:
 			start_use()
 		return
 	var w: Dictionary = Items.WEAPONS[it["id"]]
-	if not w["auto"] and not just:
+	# En táctil, mantener el dedo repite el disparo también con armas semiautomáticas.
+	if not w["auto"] and not just and not touch_mode:
 		return
 	if _fire_cd > 0.0 or reloading:
 		return

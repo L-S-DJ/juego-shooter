@@ -69,7 +69,8 @@ void fragment() {
 		texture(normal_ripple, uv * 0.7 - vec2(TIME * 0.012, -TIME * 0.017)).rgb, 0.5);
 	vec3 n_flat = mix(vec3(0.5, 0.5, 1.0), n_rip, 0.12);
 
-	ALBEDO = mix(c * mix(1.0, 0.6, damp), c * 0.2, wet);
+	// v0.4a5: charcos menos negros (sin reflejos en tiempo real, en el teléfono, se veían como agujeros)
+	ALBEDO = mix(c * mix(1.0, 0.7, damp), c * 0.45 + vec3(0.01, 0.014, 0.018), wet);
 	ROUGHNESS = mix(mix(0.9 - det * 0.1, 0.5, damp), 0.04, wet);
 	METALLIC = 0.0;
 	SPECULAR = mix(0.3, 0.65, wet);

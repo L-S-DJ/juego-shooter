@@ -21,8 +21,11 @@ const POND_POS := Vector3(40, 0, 2) * S
 const POND_R := 6.5 * S
 const FOREST_CHUNK := 35.0            # bloques del bosque (cada uno se recorta si no se ve)
 
+## Mapa elegido en el menú (0 Bosque tenebroso, 1 Aldea anegada, 2 Minas de ceniza).
+static var map_id := 0
+
 ## Zonas compradas con Brasas. La 0 es gratis.
-const ZONES := [
+const M1_ZONES := [
 	{"name": "Claro inicial", "price": 0},
 	{"name": "Sendero de troncos", "price": 750},
 	{"name": "Campamento de leñadores", "price": 1000},
@@ -34,7 +37,7 @@ const ZONES := [
 ]
 
 ## Claros: [centro, radio, zona] en unidades de diseño (se multiplican por S en `clearings`).
-const CLEARINGS := [
+const M1_CLEARINGS := [
 	[Vector2(0, 0), 13.0, 0],
 	[Vector2(-27, 8), 6.0, 1],
 	[Vector2(-44, -12), 12.0, 2],
@@ -45,7 +48,7 @@ const CLEARINGS := [
 
 ## Senderos: [zona, ancho, puntos] en unidades de diseño (×S en `paths`). El orden importa: una celda toma la zona del primer
 ## elemento que la contiene (claros primero, luego senderos en este orden).
-const PATHS := [
+const M1_PATHS := [
 	[1, 7.0, [Vector2(-12, 2), Vector2(-20, 7), Vector2(-27, 8), Vector2(-35, 2), Vector2(-40, -4)]],
 	[3, 7.0, [Vector2(12, -1), Vector2(20, -5), Vector2(24, -3)]],
 	[4, 11.0, [Vector2(-32, -41), Vector2(-10, -44), Vector2(10, -41), Vector2(30, -43), Vector2(42, -40)]],
@@ -56,10 +59,93 @@ const PATHS := [
 ]
 
 ## Puertas: [sendero, desde el final, zona que abre]
-const GATES := [
+const M1_GATES := [
 	[0, false, 1], [0, true, 2], [1, false, 3], [3, false, 4],
 	[4, false, 5], [5, false, 6], [6, false, 7], [6, true, 7],
 ]
+
+## --- Mapa 2 · Aldea anegada (v0.4a5): agua que frena a todos, lluvia, casas sobre pilotes.
+const M2_ZONES := [
+	{"name": "Plaza de la aldea", "price": 0},
+	{"name": "Arrozal inundado", "price": 750},
+	{"name": "Molino anegado", "price": 1000},
+	{"name": "Muelle de pescadores", "price": 1250},
+	{"name": "Iglesia hundida", "price": 1500},
+]
+const M2_CLEARINGS := [
+	[Vector2(0, 0), 13.0, 0],
+	[Vector2(-37, -5), 11.0, 1],
+	[Vector2(-5, -38), 12.0, 2],
+	[Vector2(38, 5), 13.0, 3],
+	[Vector2(6, 40), 13.0, 4],
+]
+const M2_PATHS := [
+	[1, 7.0, [Vector2(-12, -1), Vector2(-20, -4), Vector2(-28, -5)]],
+	[2, 7.0, [Vector2(-1, -12), Vector2(-4, -20), Vector2(-5, -28)]],
+	[3, 7.0, [Vector2(12, 1), Vector2(20, 3), Vector2(27, 4)]],
+	[4, 7.0, [Vector2(1, 12), Vector2(3, 20), Vector2(5, 29)]],
+	[4, 6.0, [Vector2(36, 17), Vector2(30, 29), Vector2(17, 38)]],
+	[2, 6.0, [Vector2(-37, -15), Vector2(-30, -27), Vector2(-16, -36)]],
+]
+const M2_GATES := [[0, false, 1], [1, false, 2], [2, false, 3], [3, false, 4], [4, false, 4], [5, false, 2]]
+## Agua: [centro (diseño), radio (diseño), profunda]. La profunda bloquea; la poco honda frena (×0,6).
+const M2_WATERS := [
+	[Vector2(52, 5), 8.0, true],
+	[Vector2(-37, -5), 8.0, false],
+	[Vector2(-10, -40), 5.5, false],
+	[Vector2(6, 45), 6.0, false],
+	[Vector2(27, 31), 4.5, false],
+	[Vector2(6, -5), 3.0, false],
+]
+
+## --- Mapa 3 · Minas de ceniza (v0.4a5): túneles entre roca, vagonetas y generador de luz.
+const M3_ZONES := [
+	{"name": "Boca de la mina", "price": 0},
+	{"name": "Galería de vagonetas", "price": 750},
+	{"name": "Sala del generador", "price": 1000},
+	{"name": "Pozo de ceniza", "price": 1250},
+	{"name": "Veta profunda", "price": 1500},
+]
+const M3_CLEARINGS := [
+	[Vector2(0, 0), 12.0, 0],
+	[Vector2(-38, 4), 10.0, 1],
+	[Vector2(4, -36), 11.0, 2],
+	[Vector2(38, -6), 12.0, 3],
+	[Vector2(22, 36), 12.0, 4],
+]
+const M3_PATHS := [
+	[1, 6.0, [Vector2(-11, 0), Vector2(-20, 3), Vector2(-29, 4)]],
+	[2, 6.0, [Vector2(1, -11), Vector2(6, -20), Vector2(4, -26)]],
+	[3, 6.0, [Vector2(11, -2), Vector2(20, -6), Vector2(27, -6)]],
+	[4, 6.0, [Vector2(7, 8), Vector2(14, 19), Vector2(17, 26)]],
+	[4, 5.5, [Vector2(40, 5), Vector2(38, 20), Vector2(31, 30)]],
+	[2, 5.5, [Vector2(-38, -5), Vector2(-30, -22), Vector2(-14, -32), Vector2(-6, -35)]],
+]
+const M3_GATES := [[0, false, 1], [1, false, 2], [2, false, 3], [3, false, 4], [4, false, 4], [5, false, 2]]
+const M3_PIT := Vector2(40, -8)
+
+const MAP_TINTS := [
+	[Color(1.0, 0.86, 0.62), Color(0.92, 0.95, 0.7), Color(1.0, 0.8, 0.55), Color(0.62, 0.82, 1.0),
+		Color(0.85, 0.8, 0.75), Color(1.0, 0.75, 0.55), Color(0.65, 1.0, 0.75), Color(0.9, 0.9, 0.75)],
+	[Color(0.8, 0.9, 1.0), Color(0.8, 1.0, 0.8), Color(0.85, 0.85, 1.0), Color(0.65, 0.85, 1.0), Color(0.75, 1.0, 0.9)],
+	[Color(1.0, 0.9, 0.78), Color(0.95, 0.92, 0.85), Color(1.0, 0.97, 0.85), Color(1.0, 0.75, 0.6), Color(0.92, 0.82, 0.95)],
+]
+const MAP_SPAWNS := [[6, 3, 5, 5, 6, 3, 5, 2], [6, 4, 5, 5, 6], [6, 4, 5, 5, 6]]
+
+## Datos del mapa activo (se copian de M1_/M2_/M3_ en _select_map).
+var ZONES: Array = []
+var CLEARINGS: Array = []
+var PATHS: Array = []
+var GATES: Array = []
+var ZONE_TINTS: Array = []
+var waters: Array = []                # [Vector3 centro, radio, profunda] ya escalados
+var wet := PackedByteArray()          # celdas con agua poco honda (frena ×0,6)
+var powered := true                   # mapa 3: el generador enciende luces, curación y munición
+var _power_lights: Array[Light3D] = []
+var _power_mats: Array[GeometryInstance3D] = []
+var _follow: Array[Node3D] = []       # lluvia y ceniza: siguen al jugador
+var _spinners: Array[Node3D] = []     # rueda del molino
+var _env: Environment
 
 var rng := RandomNumberGenerator.new()
 var fire_lights: Array[OmniLight3D] = []
@@ -69,7 +155,7 @@ var fog_origins: Array[Vector3] = []
 var loot_points: Array[Vector3] = []
 var spawn_points: Array[Vector3] = []
 var spawn_zones: Array[int] = []
-var zone_open: Array[bool] = [true, false, false, false, false, false, false, false]
+var zone_open: Array[bool] = []
 ## Compras del mapa: {"type": "door"|"wall"|"trunk"|"ammo"|"heal"|"search", "pos", "price", ...}
 var buyables: Array[Dictionary] = []
 var gate_points: Array[Vector3] = []
@@ -96,8 +182,9 @@ var _enemies_frame := -1
 
 
 func build() -> void:
-	rng.seed = 20261213
+	rng.seed = 20261213 + map_id * 101
 	_flicker.frequency = 2.5
+	_select_map()
 	_scale_layout()
 	_environment()
 	_moon()
@@ -106,22 +193,99 @@ func build() -> void:
 	_layout()
 	_boundary_collision()
 	_gates_build()
-	_pond()
-	_road_surface()
+	match map_id:
+		0:
+			_pond()
+			_road_surface()
+		1:
+			_waters()
 	_decorate()
-	_forest()
-	_burning_trees(20)
+	if map_id == 2:
+		_rock_walls()
+		_pit()
+	else:
+		_forest()
+	if map_id == 0:
+		_burning_trees(20)
+	elif map_id == 2:
+		_fire_barrels(16)
 	_scatter_rocks_and_logs()
-	_fog_volumes()
+	if map_id != 2:
+		_fog_volumes()   # en la mina la niebla densa a ras de suelo apagaba todo
 	_clearing_lights()
 	_ground_layout()
 	_details()
-	_lanterns()
-	_fireflies()
+	if map_id == 2:
+		_supports()
+	else:
+		_lanterns()
+	match map_id:
+		0:
+			_fireflies()
+		1:
+			_falling("rain")
+		2:
+			_falling("ash")
 	_reachable_from_start()
 	_spawns()
 	_points()
 	flow.fill(-1)
+	if map_id == 2:
+		_set_power(false)
+
+
+func _select_map() -> void:
+	map_id = clampi(map_id, 0, 2)
+	match map_id:
+		0:
+			ZONES = M1_ZONES
+			CLEARINGS = M1_CLEARINGS
+			PATHS = M1_PATHS
+			GATES = M1_GATES
+		1:
+			ZONES = M2_ZONES
+			CLEARINGS = M2_CLEARINGS
+			PATHS = M2_PATHS
+			GATES = M2_GATES
+		2:
+			ZONES = M3_ZONES
+			CLEARINGS = M3_CLEARINGS
+			PATHS = M3_PATHS
+			GATES = M3_GATES
+	ZONE_TINTS = MAP_TINTS[map_id]
+	zone_open.clear()
+	for k in ZONES.size():
+		zone_open.append(k == 0)
+	powered = map_id != 2
+	_tune_materials()
+
+
+## Colores de los materiales compartidos según el mapa (Mats guarda un único material por tipo).
+func _tune_materials() -> void:
+	var g := Mats.ground()
+	var f := Mats.foliage()
+	var pal := {
+		0: {"col_grass": Color(0.12, 0.20, 0.07), "col_grass_hi": Color(0.24, 0.30, 0.09), "col_dirt": Color(0.33, 0.22, 0.12),
+			"col_dirt_dark": Color(0.20, 0.13, 0.07), "col_litter": Color(0.22, 0.11, 0.045), "col_litter_dark": Color(0.09, 0.06, 0.04),
+			"col_gravel": Color(0.17, 0.16, 0.15), "col_mud": Color(0.11, 0.08, 0.05), "puddle_amount": 0.26},
+		1: {"col_grass": Color(0.09, 0.15, 0.07), "col_grass_hi": Color(0.18, 0.25, 0.1), "col_dirt": Color(0.24, 0.17, 0.1),
+			"col_dirt_dark": Color(0.13, 0.09, 0.06), "col_litter": Color(0.14, 0.11, 0.06), "col_litter_dark": Color(0.06, 0.05, 0.04),
+			"col_gravel": Color(0.15, 0.15, 0.15), "col_mud": Color(0.09, 0.07, 0.05), "puddle_amount": 0.34},
+		2: {"col_grass": Color(0.2, 0.19, 0.18), "col_grass_hi": Color(0.28, 0.26, 0.24), "col_dirt": Color(0.3, 0.22, 0.15),
+			"col_dirt_dark": Color(0.17, 0.13, 0.1), "col_litter": Color(0.11, 0.1, 0.09), "col_litter_dark": Color(0.04, 0.035, 0.03),
+			"col_gravel": Color(0.24, 0.22, 0.2), "col_mud": Color(0.08, 0.06, 0.05), "puddle_amount": 0.12},
+	}
+	var pg: Dictionary = pal[map_id]
+	for k in pg:
+		g.set_shader_parameter(k, pg[k])
+	var tones := [
+		[Color(0.03, 0.075, 0.045), Color(0.085, 0.12, 0.035), Color(0.13, 0.075, 0.025)],
+		[Color(0.04, 0.07, 0.05), Color(0.07, 0.095, 0.04), Color(0.09, 0.08, 0.04)],
+		[Color(0.06, 0.05, 0.04), Color(0.08, 0.06, 0.04), Color(0.12, 0.06, 0.03)],
+	]
+	f.set_shader_parameter("tone_a", tones[map_id][0])
+	f.set_shader_parameter("tone_b", tones[map_id][1])
+	f.set_shader_parameter("tone_c", tones[map_id][2])
 
 
 func _process(delta: float) -> void:
@@ -133,6 +297,19 @@ func _process(delta: float) -> void:
 	for i in fog_volumes.size():
 		var o := fog_origins[i]
 		fog_volumes[i].position = o + Vector3(sin(_t * 0.05 + i) * 6.0, 0, cos(_t * 0.04 + i * 1.7) * 6.0)
+	if flow_target != null and is_instance_valid(flow_target):
+		for n in _follow:
+			n.global_position = flow_target.global_position + Vector3(0, 9.0, -3.0)
+	for sp in _spinners:
+		sp.rotate_object_local(Vector3.FORWARD, delta * 0.6)
+
+
+## Multiplicador de velocidad por el suelo (mapa 2: agua poco honda ×0,6).
+func slow_factor(p: Vector3) -> float:
+	if wet.is_empty():
+		return 1.0
+	var c := cell_of(p)
+	return 0.6 if c >= 0 and wet[c] == 1 else 1.0
 
 
 func _physics_process(delta: float) -> void:
@@ -567,11 +744,12 @@ func _forest() -> void:
 	var pines: Array[Transform3D] = []
 	var broad: Array[Transform3D] = []
 	var dead: Array[Transform3D] = []
+	var mix: Array = [[0.62, 0.88], [0.25, 0.6]][mini(map_id, 1)]   # mapa 2: más sauces y árboles secos
 	for xf in _tree_xf:
 		var roll := rng.randf()
-		if roll < 0.62:
+		if roll < mix[0]:
 			pines.append(xf)
-		elif roll < 0.88:
+		elif roll < mix[1]:
 			broad.append(xf)
 		else:
 			dead.append(xf)
@@ -714,12 +892,14 @@ func _scatter_rocks_and_logs() -> void:
 	for c in N * N:
 		if walk[c] == 1 and blocked[c] == 0 and _edge_depth_inside(c) == 1:
 			edge.append(c)
-	for i in 60:
+	for i in (90 if map_id == 2 else 60):
 		var c: int = edge[rng.randi() % edge.size()]
 		var p := cell_center(c)
 		if _free_at(p, 0.0):
 			_rock_at(p, rng.randf_range(0.5, 1.2))
 	# Troncos caídos en el Sendero de troncos (serán saltables en 0.4b)
+	if map_id != 0:
+		return
 	for i in 10:
 		var t := rng.randf_range(0.15, 0.85)
 		var pts: Array = paths[0][2]
@@ -872,7 +1052,7 @@ func _reachable_from_start() -> void:
 
 func _spawns() -> void:
 	# De 1 a 4 puntos de aparición por zona, en el borde del bosque y lejos de las puertas.
-	var want := [6, 3, 5, 5, 6, 3, 5, 2]
+	var want: Array = MAP_SPAWNS[map_id]
 	for k in ZONES.size():
 		var cands: Array[int] = []
 		for c in N * N:
@@ -939,9 +1119,9 @@ func _clearing_lights() -> void:
 	for cl in clearings:
 		var c: Vector2 = cl[0]
 		var l := OmniLight3D.new()
-		l.light_color = Color(0.55, 0.65, 0.85)
-		l.light_energy = 1.7
-		l.omni_range = float(cl[1]) + 8.0
+		l.light_color = [Color(0.55, 0.65, 0.85), Color(0.5, 0.62, 0.9), Color(1.0, 0.6, 0.35)][map_id]
+		l.light_energy = [1.7, 2.6, 1.4][map_id]
+		l.omni_range = float(cl[1]) + (8.0 if map_id == 0 else 12.0)
 		l.omni_attenuation = 0.5
 		l.light_volumetric_fog_energy = 0.3
 		add_child(l)
@@ -1045,6 +1225,35 @@ func _environment() -> void:
 	env.adjustment_contrast = 1.08
 	env.adjustment_saturation = 0.85
 
+	if map_id == 1:
+		# Aldea anegada: noche de lluvia, azul grisáceo
+		sky_mat.sky_top_color = Color(0.02, 0.03, 0.045)
+		sky_mat.sky_horizon_color = Color(0.06, 0.075, 0.09)
+		env.ambient_light_color = Color(0.1, 0.13, 0.18)
+		env.ambient_light_energy = 1.7
+		env.volumetric_fog_density = 0.03
+		env.volumetric_fog_albedo = Color(0.55, 0.62, 0.7)
+		env.fog_light_color = Color(0.08, 0.1, 0.13)
+		env.fog_density = 0.025
+		env.adjustment_saturation = 0.8
+	elif map_id == 2:
+		# Minas de ceniza: negro con resplandor de brasas
+		sky_mat.sky_top_color = Color(0.0, 0.0, 0.0)
+		sky_mat.sky_horizon_color = Color(0.08, 0.03, 0.015)
+		env.ambient_light_color = Color(0.16, 0.145, 0.13)
+		env.ambient_light_energy = 2.5
+		env.volumetric_fog_density = 0.014
+		env.volumetric_fog_albedo = Color(0.6, 0.52, 0.46)
+		env.volumetric_fog_emission = Color(0.01, 0.006, 0.004)
+		env.fog_light_color = Color(0.1, 0.06, 0.04)
+		env.fog_density = 0.022
+		env.adjustment_saturation = 0.9
+	if not Settings.high_quality():
+		# Sin niebla volumétrica la escena queda más oscura: menos niebla plana y más luz ambiente.
+		env.fog_density *= 0.55
+		env.ambient_light_energy *= 1.15
+		env.tonemap_exposure = 1.5
+	_env = env
 	var we := WorldEnvironment.new()
 	we.environment = env
 	add_child(we)
@@ -1052,25 +1261,37 @@ func _environment() -> void:
 
 func _moon() -> void:
 	var moon := DirectionalLight3D.new()
-	moon.light_color = Color(0.55, 0.65, 0.85)
-	moon.light_energy = 0.5
+	moon.light_color = [Color(0.55, 0.65, 0.85), Color(0.5, 0.6, 0.8), Color(0.8, 0.55, 0.4)][map_id]
+	moon.light_energy = [0.5, 0.7, 0.45][map_id]
 	moon.light_volumetric_fog_energy = 2.5
 	moon.shadow_enabled = true
 	moon.directional_shadow_max_distance = 45.0
+	if not Settings.high_quality():
+		# Calidad baja (teléfono): una sola cascada de sombra y más corta.
+		moon.directional_shadow_mode = DirectionalLight3D.SHADOW_ORTHOGONAL
+		moon.directional_shadow_max_distance = 32.0
 	moon.shadow_normal_bias = 1.5
 	add_child(moon)
 	moon.rotation_degrees = Vector3(-52, 35, 0)
 
 
 func _ground() -> void:
-	var mi := MeshInstance3D.new()
+	# v0.4a5: el suelo va en losas de 45 m. Cada losa se recorta si no se ve y, en el teléfono
+	# (renderizador «mobile», máx. 8 luces por objeto), cada losa recibe solo las luces cercanas.
+	var total := HALF * 2.0 + 60.0
+	var tiles := 6
+	var ts := total / float(tiles)
 	var pm := PlaneMesh.new()
-	pm.size = Vector2(HALF * 2.0 + 60.0, HALF * 2.0 + 60.0)
-	pm.subdivide_width = 4
-	pm.subdivide_depth = 4
-	mi.mesh = pm
-	mi.material_override = Mats.ground()
-	add_child(mi)
+	pm.size = Vector2(ts, ts)
+	pm.subdivide_width = 2
+	pm.subdivide_depth = 2
+	for ix in tiles:
+		for iz in tiles:
+			var mi := MeshInstance3D.new()
+			mi.mesh = pm
+			mi.material_override = Mats.ground()
+			add_child(mi)
+			mi.position = Vector3(-total * 0.5 + (ix + 0.5) * ts, 0, -total * 0.5 + (iz + 0.5) * ts)
 	var body := StaticBody3D.new()
 	var cs := CollisionShape3D.new()
 	var ws := WorldBoundaryShape3D.new()
@@ -1277,7 +1498,7 @@ func _fog_volumes() -> void:
 	n3.seamless = true
 	var fm := FogMaterial.new()
 	fm.density = 0.35
-	fm.albedo = Color(0.7, 0.75, 0.75)
+	fm.albedo = [Color(0.7, 0.75, 0.75), Color(0.62, 0.68, 0.75), Color(0.4, 0.36, 0.33)][map_id]
 	fm.height_falloff = 1.6
 	fm.edge_fade = 0.6
 	fm.density_texture = n3
@@ -1328,6 +1549,16 @@ func _spawn_mark(p: Vector3) -> void:
 
 # ------------------------------------------------------------------ estructuras
 func _decorate() -> void:
+	match map_id:
+		0:
+			_decorate_m1()
+		1:
+			_decorate_m2()
+		2:
+			_decorate_m3()
+
+
+func _decorate_m1() -> void:
 	# --- Claro inicial
 	var hut_a := _hut(_p(-8, -8))
 	_weapon_board(hut_a.to_global(Vector3(1.35, 0, 2.08)), hut_a.rotation.y, "shotgun", 500, false)
@@ -1838,24 +2069,13 @@ func _graves(c: Vector3) -> void:
 
 
 # ------------------------------------------------------------------ v0.4a4: estilo «pintado + realista»
-## Tinte de color de cada zona (lo aplica el pase de tinta de la cámara, ink.gdshader).
-const ZONE_TINTS := [
-	Color(1.0, 0.86, 0.62),   # Claro inicial: cálido, fogata
-	Color(0.92, 0.95, 0.7),   # Sendero: verde musgo
-	Color(1.0, 0.8, 0.55),    # Campamento: madera y faroles
-	Color(0.62, 0.82, 1.0),   # Orilla: azulada
-	Color(0.85, 0.8, 0.75),   # Carretera: gris con naranja
-	Color(1.0, 0.75, 0.55),   # Cabaña: ámbar
-	Color(0.65, 1.0, 0.75),   # Cementerio: verde espectral
-	Color(0.9, 0.9, 0.75),    # Atajo
-]
 
 
 ## Pinta el suelo según el trazado: tierra en senderos, hierba en claros, hojarasca en el bosque
 ## y grava en la carretera. Se guarda en una textura de N×N que lee ground.gdshader.
 func _ground_layout() -> void:
 	var img := Image.create(N, N, false, Image.FORMAT_RGBA8)
-	var road: Array = paths[2][2]
+	var road: Array = paths[2][2] if map_id == 0 else []
 	var road_half: float = float(paths[2][1]) * 0.5
 	for c in N * N:
 		var cc := cell_center(c)
@@ -1876,7 +2096,10 @@ func _ground_layout() -> void:
 					r = maxf(r, (1.0 - smoothstep(0.15, 0.45, dd)) * 0.75)   # centro pisoteado
 			if not in_clear:
 				r = 1.0
-				if _dist_poly(p, road) < road_half:
+				if map_id == 2:
+					a = 0.7   # suelo de mina: grava y tierra
+					r = 0.6
+				elif not road.is_empty() and _dist_poly(p, road) < road_half:
 					a = 1.0
 					r = 0.25
 			if _edge_depth_inside(c) == 1:
@@ -1887,8 +2110,16 @@ func _ground_layout() -> void:
 	var m := Mats.ground()
 	m.set_shader_parameter("layout_tex", ImageTexture.create_from_image(img))
 	m.set_shader_parameter("map_half", HALF)
-	m.set_shader_parameter("pond_pos", POND_POS)
-	m.set_shader_parameter("pond_r", POND_R)
+	var pp := Vector3(9999, 0, 9999)
+	var pr := 0.0
+	if map_id == 0:
+		pp = POND_POS
+		pr = POND_R
+	elif map_id == 1:
+		pp = waters[0][0]
+		pr = waters[0][1]
+	m.set_shader_parameter("pond_pos", pp)
+	m.set_shader_parameter("pond_r", pr)
 
 
 func _veg_mat() -> StandardMaterial3D:
@@ -1955,10 +2186,22 @@ func _details() -> void:
 	var stumps: Array[Transform3D] = []
 	var twigs: Array[Transform3D] = []
 	var pebbles: Array[Transform3D] = []
+	var grassy := map_id != 2          # mapa 3: roca y ceniza, sin hierba ni helechos
+	var reeds: Array[Transform3D] = []
 	for c in N * N:
 		var cc := cell_center(c)
+		if map_id == 1 and not wet.is_empty() and wet[c] == 1 and rng.randf() < 0.25 * amount:
+			# juncos en el agua poco honda
+			for i in 2:
+				var rs := rng.randf_range(0.9, 1.4)
+				reeds.append(Transform3D(Basis(Vector3.UP, rng.randf() * TAU).scaled(Vector3(rs * 0.6, rs * 2.6, rs * 0.6)), cc + Vector3(rng.randf_range(-0.7, 0.7), 0.02, rng.randf_range(-0.7, 0.7))))
 		if walk[c] == 1:
 			if blocked[c] == 1:
+				continue
+			if not grassy:
+				if rng.randf() < 0.35 * amount:
+					var ps2 := rng.randf_range(0.08, 0.26)
+					pebbles.append(Transform3D(Basis(Vector3.UP, rng.randf() * TAU).scaled(Vector3(ps2 * 1.3, ps2 * 0.6, ps2)), cc + Vector3(rng.randf_range(-0.7, 0.7), 0.02, rng.randf_range(-0.7, 0.7))))
 				continue
 			var edge := _edge_depth_inside(c) == 1
 			var z := cell_zone[c]
@@ -1983,7 +2226,7 @@ func _details() -> void:
 				twigs.append(Transform3D(Basis(Vector3.UP, rng.randf() * TAU) * Basis(Vector3.FORWARD, PI * 0.5).scaled(Vector3(1, tl, 1)), cc + Vector3(rng.randf_range(-0.6, 0.6), 0.04, rng.randf_range(-0.6, 0.6))))
 		else:
 			var d := _edge_depth(c, 2)
-			if d > 2:
+			if d > 2 or not grassy:
 				continue
 			if rng.randf() < (0.55 if d == 1 else 0.3) * amount:
 				var fs := rng.randf_range(0.8, 1.5)
@@ -1991,7 +2234,7 @@ func _details() -> void:
 			if d == 1 and rng.randf() < 0.05:
 				var ss := rng.randf_range(0.7, 1.3)
 				stumps.append(Transform3D(Basis(Vector3.UP, rng.randf() * TAU).scaled(Vector3(ss, ss * rng.randf_range(0.6, 1.2), ss)), cc + Vector3(0, 0.3 * ss, 0)))
-			if d == 1 and rng.randf() < 0.07 * amount:
+			if d == 1 and rng.randf() < (0.07 if map_id == 0 else 0.03) * amount:
 				# grupo de 2-4 setas luminosas
 				var glow_a := rng.randf() < 0.65
 				for k in rng.randi_range(2, 4):
@@ -2006,6 +2249,7 @@ func _details() -> void:
 
 	var veg := _veg_mat()
 	_detail_mm(_tuft_mesh(), veg, tufts, false)
+	_detail_mm(_tuft_mesh(), veg, reeds, false)
 	_detail_mm(_fern_mesh(), veg, ferns, hq)
 	var stem := CylinderMesh.new()
 	stem.top_radius = 0.025
@@ -2125,3 +2369,601 @@ func _fireflies() -> void:
 		p.draw_pass_1 = Mats.particle_draw("firefly", true, 0.12)
 		add_child(p)
 		p.position = Vector3(c.x, 1.6, c.y)
+
+
+# ================================================================== v0.4a5: mapas 2 y 3
+## Frente de una estructura en `pos` mirando hacia `to` (en unidades de diseño).
+func _toward(pos: Vector3, x: float, z: float) -> float:
+	return _face(pos, _p(x, z))
+
+
+# ------------------------------------------------------------------ mapa 2 · Aldea anegada
+func _decorate_m2() -> void:
+	# --- Plaza de la aldea
+	var h1 := _stilt_house(_p(-8, -8), _p(0, 0))
+	_weapon_board(h1.to_global(Vector3(1.6, 0, 2.7)), h1.rotation.y, "shotgun", 500, true)
+	var h2 := _stilt_house(_p(9, 8), _p(0, 0))
+	_ammo_crate(h2.to_global(Vector3(-1.2, 0, 3.4)), h2.rotation.y)
+	_stilt_house(_p(-9, 8), _p(0, 0))
+	_rack(_p(-2, -10), 0.3)
+	_search_crate(_p(8, -11))
+	_cart(_p(-11, 0), 1.3)
+
+	# --- Arrozal inundado
+	var h3 := _stilt_house(_p(-45, -13), _p(-37, -5))
+	_weapon_board(h3.to_global(Vector3(1.6, 0, 2.7)), h3.rotation.y, "smg", 1000, true)
+	_rack(_p(-29, -12), 1.2)
+	_rack(_p(-44, 3), 0.4)
+	_search_crate(_p(-31, 3))
+
+	# --- Molino anegado
+	_mill(_p(2, -44), _p(-8, -40))
+	var heal := _p(-12, -31)
+	_heal_station(heal, _toward(heal, -5, -38))
+	_stilt_house(_p(-14, -44), _p(-5, -38))
+	_search_crate(_p(3, -32))
+
+	# --- Muelle de pescadores
+	_dock(_p(44.5, 0), PI * 0.5)
+	_dock(_p(44.5, 10), PI * 0.5)
+	_boat(_p(49, 5), 0.2)
+	_boat(_p(52, -2), -0.5)
+	var rb := _p(32, 12)
+	_weapon_board(rb, _toward(rb, 38, 5), "rifle", 1200, true)
+	_stilt_house(_p(33, -5), _p(38, 5))
+	_rack(_p(40, 14), 2.6)
+	_ammo_crate(_p(29, 1), PI * 0.5)
+	_search_crate(_p(37, -5))
+
+	# --- Iglesia hundida
+	_chapel(_p(6, 49), PI)
+	_graves(_p(6, 37))
+	_search_crate(_p(16, 40))
+	_search_crate(_p(-4, 36))
+
+
+## Casa sobre pilotes: plataforma a 1,3 m, paredes de tablas, tejado de paja, escalera y farol.
+func _stilt_house(pos: Vector3, face_to: Vector3) -> Node3D:
+	var r := _root(pos, _face(pos, face_to))
+	var w := _wood()
+	var lift := 1.3
+	for x in [-1.9, 1.9]:
+		for z in [-1.9, 0.0, 1.9]:
+			_cy(r, 0.12, 0.15, lift + 0.3, Mats.bark(), Vector3(x, (lift + 0.3) * 0.5 - 0.2, z), Vector3.ZERO, 7)
+	_bx(r, Vector3(4.6, 0.2, 5.2), w, Vector3(0, lift, 0.3))
+	_bx(r, Vector3(4.0, 2.3, 0.2), w, Vector3(0, lift + 1.25, -1.9))
+	_bx(r, Vector3(0.2, 2.3, 4.0), w, Vector3(-1.9, lift + 1.25, 0))
+	_bx(r, Vector3(0.2, 2.3, 4.0), w, Vector3(1.9, lift + 1.25, 0))
+	_bx(r, Vector3(1.3, 2.3, 0.2), w, Vector3(-1.35, lift + 1.25, 1.9))
+	_bx(r, Vector3(1.3, 2.3, 0.2), w, Vector3(1.35, lift + 1.25, 1.9))
+	_bx(r, Vector3(1.4, 1.8, 0.1), Mats.flat("hole", Color(0.01, 0.01, 0.01), 1.0), Vector3(0, lift + 0.95, 1.85))
+	# escalera
+	for i in 4:
+		_bx(r, Vector3(1.1, 0.08, 0.35), w, Vector3(0, lift - 0.3 - i * 0.3, 2.75 + i * 0.3))
+	var roof := MeshInstance3D.new()
+	var pm := PrismMesh.new()
+	pm.size = Vector3(5.2, 1.7, 5.4)
+	roof.mesh = pm
+	roof.material_override = Mats.flat("thatch_wet", Color(0.12, 0.1, 0.06), 0.6, 0.0)
+	r.add_child(roof)
+	roof.position = Vector3(0, lift + 3.2, 0)
+	_lamp(r, Vector3(1.0, lift + 2.0, 2.3), 2.4, 10.0)
+	_solid(r, Vector3(4.2, 4.5, 4.2), Vector3(0, 2.25, 0))
+	_block_box(pos, Vector2(2.1, 2.1), r.rotation.y)
+	return r
+
+
+## Molino de agua: torre de piedra, tejado cónico y rueda que gira hacia `wheel_to`.
+func _mill(pos: Vector3, wheel_to: Vector3) -> void:
+	var r := _root(pos, _face(pos, wheel_to))
+	var stone := Mats.rock()
+	_cy(r, 2.6, 3.0, 6.0, stone, Vector3(0, 3.0, 0), Vector3.ZERO, 12)
+	_cy(r, 0.1, 3.6, 2.6, Mats.flat("roof", Color(0.12, 0.09, 0.07), 0.9, 0.0), Vector3(0, 7.3, 0), Vector3.ZERO, 12)
+	_bx(r, Vector3(1.2, 2.0, 0.2), Mats.flat("hole", Color(0.01, 0.01, 0.01), 1.0), Vector3(0, 1.0, -2.75), Vector3(0, PI, 0))
+	_lamp(r, Vector3(0, 4.6, 3.0), 1.6, 8.0)
+	var wheel := Node3D.new()
+	r.add_child(wheel)
+	wheel.position = Vector3(0, 2.4, 3.6)
+	wheel.rotation.y = PI * 0.5
+	var w := _wood()
+	_cy(wheel, 2.3, 2.3, 0.15, w, Vector3(0, 0, -0.45), Vector3(PI * 0.5, 0, 0), 16)
+	_cy(wheel, 2.3, 2.3, 0.15, w, Vector3(0, 0, 0.45), Vector3(PI * 0.5, 0, 0), 16)
+	for i in 8:
+		var a := TAU * float(i) / 8.0
+		_bx(wheel, Vector3(0.12, 2.3, 1.0), w, Vector3(cos(a) * 1.2, sin(a) * 1.2, 0), Vector3(0, 0, a + PI * 0.5))
+	_spinners.append(wheel)
+	_solid(r, Vector3(5.6, 6, 5.6), Vector3(0, 3, 0))
+	_block(pos, 3.0)
+	_block(r.to_global(Vector3(0, 0, 3.6)), 1.4)
+
+
+## Secadero de redes: dos postes, travesaño y red colgando.
+func _rack(pos: Vector3, rot_y: float) -> void:
+	var r := _root(pos, rot_y)
+	for x in [-1.6, 1.6]:
+		_cy(r, 0.08, 0.1, 2.4, Mats.bark(), Vector3(x, 1.2, 0), Vector3.ZERO, 6)
+	_cy(r, 0.06, 0.06, 3.6, Mats.bark(), Vector3(0, 2.3, 0), Vector3(0, 0, PI * 0.5), 6)
+	var net := Mats.flat("net", Color(0.3, 0.28, 0.2), 0.9, 0.0)
+	net.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA_SCISSOR
+	net.albedo_color = Color(0.3, 0.28, 0.2, 0.75)
+	_bx(r, Vector3(3.0, 1.5, 0.03), net, Vector3(0, 1.5, 0), Vector3(0.08, 0, 0))
+	_solid(r, Vector3(3.4, 2.4, 0.3), Vector3(0, 1.2, 0))
+	_block_box(pos, Vector2(1.7, 0.3), rot_y)
+
+
+## Agua: la profunda bloquea el paso; la poco honda es transitable pero frena (×0,6).
+func _waters() -> void:
+	waters.clear()
+	for wd in M2_WATERS:
+		waters.append([_p(wd[0].x, wd[0].y), float(wd[1]) * S, wd[2]])
+	wet.resize(N * N)
+	wet.fill(0)
+	# Agua poco honda: color turbio (se ve el fondo); en calidad baja no hay reflejos en tiempo real.
+	var shallow_mat := Mats.water().duplicate() as ShaderMaterial
+	shallow_mat.set_shader_parameter("deep_color", Color(0.07, 0.09, 0.1))
+	var deep_mat: Material = Mats.water()
+	if not Settings.high_quality():
+		deep_mat = Mats.water().duplicate()
+		(deep_mat as ShaderMaterial).set_shader_parameter("deep_color", Color(0.03, 0.045, 0.055))
+	for wa in waters:
+		var c: Vector3 = wa[0]
+		var rad: float = wa[1]
+		var mi := MeshInstance3D.new()
+		var cyl := CylinderMesh.new()
+		cyl.top_radius = rad
+		cyl.bottom_radius = rad
+		cyl.height = 0.05
+		cyl.radial_segments = 40
+		mi.mesh = cyl
+		mi.material_override = deep_mat if wa[2] else shallow_mat
+		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		add_child(mi)
+		mi.position = c + Vector3(0, 0.05 if wa[2] else 0.07, 0)
+		if wa[2]:
+			_block(c, rad + 0.6)
+			for i in 12:
+				var a := TAU * float(i) / 12.0 + rng.randf_range(-0.1, 0.1)
+				var rp := c + Vector3(cos(a), 0, sin(a)) * (rad + rng.randf_range(0.0, 0.8))
+				if _free_at(rp, 0.0):
+					_rock_at(rp, rng.randf_range(0.5, 1.0))
+			continue
+		for cc in N * N:
+			if cell_center(cc).distance_to(c) < rad - 0.3:
+				wet[cc] = 1
+	if Settings.high_quality():
+		var probe := ReflectionProbe.new()
+		probe.size = Vector3(HALF * 2.0, 20.0, HALF * 2.0)
+		probe.update_mode = ReflectionProbe.UPDATE_ONCE
+		probe.interior = false
+		add_child(probe)
+		probe.position = Vector3(0, 6, 0)
+
+
+## Lluvia (mapa 2) o ceniza que cae (mapa 3). Sigue al jugador; menos partículas en calidad baja.
+func _falling(kind: String) -> void:
+	var hq := Settings.high_quality()
+	var p := GPUParticles3D.new()
+	var pm := ParticleProcessMaterial.new()
+	pm.emission_shape = ParticleProcessMaterial.EMISSION_SHAPE_BOX
+	pm.emission_box_extents = Vector3(24, 0.5, 18)
+	if kind == "rain":
+		p.amount = 900 if hq else 300
+		p.lifetime = 0.5
+		pm.direction = Vector3(0.12, -1, 0)
+		pm.spread = 3.0
+		pm.initial_velocity_min = 20.0
+		pm.initial_velocity_max = 24.0
+		pm.gravity = Vector3(0, -9.8, 0)
+		var q := QuadMesh.new()
+		q.size = Vector2(0.03, 0.5)
+		var m := StandardMaterial3D.new()
+		m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		m.billboard_mode = BaseMaterial3D.BILLBOARD_FIXED_Y
+		m.billboard_keep_scale = true
+		m.albedo_color = Color(0.7, 0.8, 1.0, 0.16)
+		m.disable_receive_shadows = true
+		q.material = m
+		p.draw_pass_1 = q
+		Sfx.loop_2d("rain", self, -9.0)
+	else:
+		p.amount = 500 if hq else 180
+		p.lifetime = 6.0
+		p.preprocess = 6.0
+		pm.direction = Vector3(0.2, -1, 0.1)
+		pm.spread = 30.0
+		pm.initial_velocity_min = 0.6
+		pm.initial_velocity_max = 1.6
+		pm.gravity = Vector3(0, -0.5, 0)
+		pm.turbulence_enabled = true
+		pm.turbulence_noise_strength = 0.4
+		pm.color = Color(0.7, 0.66, 0.62, 0.8)
+		p.draw_pass_1 = Mats.particle_draw("ash", false, 0.09)
+		# brasas sueltas entre la ceniza
+		var em := GPUParticles3D.new()
+		var epm := ParticleProcessMaterial.new()
+		epm.emission_shape = ParticleProcessMaterial.EMISSION_SHAPE_BOX
+		epm.emission_box_extents = Vector3(24, 0.5, 18)
+		epm.direction = Vector3(0, -1, 0)
+		epm.spread = 40.0
+		epm.initial_velocity_min = 0.5
+		epm.initial_velocity_max = 1.2
+		epm.gravity = Vector3(0, -0.3, 0)
+		epm.color = Color(2.5, 0.9, 0.3)
+		em.process_material = epm
+		em.amount = 60 if hq else 25
+		em.lifetime = 7.0
+		em.preprocess = 7.0
+		em.draw_pass_1 = Mats.particle_draw("ember_fall", true, 0.07)
+		em.visibility_aabb = AABB(Vector3(-30, -20, -30), Vector3(60, 25, 60))
+		add_child(em)
+		_follow.append(em)
+	p.process_material = pm
+	p.visibility_aabb = AABB(Vector3(-30, -20, -30), Vector3(60, 25, 60))
+	add_child(p)
+	_follow.append(p)
+
+
+# ------------------------------------------------------------------ mapa 3 · Minas de ceniza
+func _decorate_m3() -> void:
+	# --- Boca de la mina
+	var hut := _hut(_p(-7, -7), _p(0, 0))
+	_weapon_board(hut.to_global(Vector3(1.35, 0, 2.08)), hut.rotation.y, "shotgun", 500, false)
+	var ac := _p(8, -6)
+	_ammo_crate(ac, _toward(ac, 0, 0))
+	buyables.back()["power"] = true
+	_minecart(_p(-6, 6), 0.4, true)
+	_minecart(_p(8, 5), 1.9, false)
+	_search_crate(_p(3, 9))
+	_shed(_p(-10, 2), Vector3.ZERO)
+
+	# --- Galería de vagonetas
+	_minecart(_p(-42, 0), 0.2, true)
+	_minecart(_p(-34, 9), 2.4, true)
+	_minecart(_p(-45, 8), 1.1, false)
+	var sb := _p(-38, -4)
+	_weapon_board(sb, _toward(sb, -38, 4), "smg", 1000, true)
+	_search_crate(_p(-31, 1))
+
+	# --- Sala del generador
+	_generator(_p(4, -40), PI * 0.0)
+	var hs := _p(11, -33)
+	_heal_station(hs, _toward(hs, 4, -36))
+	buyables.back()["power"] = true
+	_search_crate(_p(-3, -32))
+
+	# --- Pozo de ceniza
+	var rb := _p(30, -13)
+	_weapon_board(rb, _toward(rb, 38, -6), "rifle", 1200, true)
+	_minecart(_p(31, 0), 0.9, true)
+	_search_crate(_p(46, 0))
+
+	# --- Veta profunda
+	_crystals(_p(22, 38), 2.6)
+	_crystals(_p(28, 31), 1.6)
+	_crystals(_p(15, 40), 1.4)
+	var a2 := _p(14, 32)
+	_ammo_crate(a2, _toward(a2, 22, 36))
+	buyables.back()["power"] = true
+	_search_crate(_p(28, 42))
+
+
+## Paredes de roca en lugar de bosque: bloques bajos en el borde (no tapan) y altos detrás.
+func _rock_walls() -> void:
+	var low: Array[Transform3D] = []
+	var high: Array[Transform3D] = []
+	for c in N * N:
+		if walk[c] == 1:
+			continue
+		var d := _edge_depth(c, 4)
+		var cc := cell_center(c) + Vector3(rng.randf_range(-0.5, 0.5), 0, rng.randf_range(-0.5, 0.5))
+		var rot := Basis(Vector3.UP, rng.randf() * TAU) * Basis(Vector3.RIGHT, rng.randf_range(-0.25, 0.25))
+		if d == 1:
+			if rng.randf() < 0.75:
+				var sc := Vector3(rng.randf_range(1.0, 1.7), rng.randf_range(0.9, 1.9), rng.randf_range(1.0, 1.7))
+				low.append(Transform3D(rot.scaled(sc), cc + Vector3(0, sc.y * 0.3, 0)))
+		elif d <= 3:
+			if rng.randf() < 0.45:
+				var sc2 := Vector3(rng.randf_range(1.4, 2.3), rng.randf_range(2.0, 3.6), rng.randf_range(1.4, 2.3))
+				high.append(Transform3D(rot.scaled(sc2), cc + Vector3(0, sc2.y * 0.35, 0)))
+		elif rng.randf() < 0.06:
+			var sc3 := Vector3.ONE * rng.randf_range(2.0, 3.0)
+			high.append(Transform3D(rot.scaled(sc3), cc + Vector3(0, sc3.y * 0.3, 0)))
+	var rock := SphereMesh.new()
+	rock.radius = 1.0
+	rock.height = 1.6
+	rock.radial_segments = 9
+	rock.rings = 5
+	var lc := _chunk(low)
+	for key in lc:
+		_multimesh(rock, Mats.rock(), lc[key], Vector3.ZERO, 1.0, false)
+	var hc := _chunk(high)
+	for key in hc:
+		_multimesh(rock, Mats.rock(), hc[key], Vector3.ZERO, 1.0, Settings.high_quality())
+
+
+## Pozo de ceniza: agujero oscuro con resplandor de brasas en el fondo.
+func _pit() -> void:
+	var c := _p(M3_PIT.x, M3_PIT.y)
+	var rad := 4.0 * S
+	var r := _root(c, 0.0)
+	_cy(r, rad, rad, 0.04, Mats.flat("pit", Color(0.0, 0.0, 0.0), 1.0, 0.0, Color(0.5, 0.1, 0.02), 0.6), Vector3(0, 0.03, 0), Vector3.ZERO, 32)
+	_cy(r, rad * 0.55, rad * 0.55, 0.05, Mats.flat("pit_core", Color(0.0, 0.0, 0.0), 1.0, 0.0, Color(1.0, 0.3, 0.05), 1.6), Vector3(0, 0.04, 0), Vector3.ZERO, 24)
+	var f := Node3D.new()
+	r.add_child(f)
+	Mats.make_fire(f, rad * 0.35, 1.6, 0.5)
+	var l := OmniLight3D.new()
+	l.light_color = Color(1.0, 0.4, 0.12)
+	l.light_energy = 3.0
+	l.omni_range = rad + 9.0
+	l.light_volumetric_fog_energy = 2.5
+	r.add_child(l)
+	l.position = Vector3(0, 1.5, 0)
+	fire_lights.append(l)
+	fire_base.append(l.light_energy)
+	Sfx.loop_3d("fire", r, -6.0, 22.0)
+	_block(c, rad + 0.5)
+	var body := StaticBody3D.new()
+	var cs := CollisionShape3D.new()
+	var cyl := CylinderShape3D.new()
+	cyl.radius = rad
+	cyl.height = 3.0
+	cs.shape = cyl
+	body.add_child(cs)
+	r.add_child(body)
+	body.position = Vector3(0, 1.5, 0)
+	for i in 16:
+		var a := TAU * float(i) / 16.0 + rng.randf_range(-0.1, 0.1)
+		_rock_at(c + Vector3(cos(a), 0, sin(a)) * (rad + rng.randf_range(0.2, 0.9)), rng.randf_range(0.5, 1.0))
+
+
+## Bidones con fuego al borde de los túneles (luz parpadeante).
+func _fire_barrels(count: int) -> void:
+	var cands: Array[int] = []
+	for c in N * N:
+		if walk[c] == 1 and blocked[c] == 0 and _edge_depth_inside(c) == 1:
+			cands.append(c)
+	var placed: Array[Vector3] = []
+	var tries := 0
+	var rust := Mats.flat("rust", Color(0.28, 0.13, 0.06), 0.9, 0.35)
+	while placed.size() < count and tries < 800 and not cands.is_empty():
+		tries += 1
+		var p := cell_center(cands[rng.randi() % cands.size()])
+		var ok := _free_at(p, 0.6)
+		for q in placed:
+			if p.distance_to(q) < 18.0:
+				ok = false
+		for g in gate_points:
+			if p.distance_to(g) < 6.0:
+				ok = false
+		if not ok:
+			continue
+		var r := _root(p, 0.0)
+		_cy(r, 0.38, 0.36, 1.0, rust, Vector3(0, 0.5, 0), Vector3.ZERO, 10)
+		var f := Node3D.new()
+		r.add_child(f)
+		f.position = Vector3(0, 1.0, 0)
+		Mats.make_fire(f, 0.3, 0.9, 0.6)
+		var l := OmniLight3D.new()
+		l.light_color = Color(1.0, 0.5, 0.2)
+		l.light_energy = 2.2
+		l.omni_range = 10.0
+		l.light_volumetric_fog_energy = 1.2
+		r.add_child(l)
+		l.position = Vector3(0, 1.8, 0)
+		fire_lights.append(l)
+		fire_base.append(l.light_energy)
+		_solid(r, Vector3(0.8, 1.0, 0.8), Vector3(0, 0.5, 0))
+		_block(p, 0.45)
+		placed.append(p)
+
+
+## Entibado de los túneles: dos postes y una viga cada ~7 m, con bombilla que se enciende con el
+## generador. Vías con traviesas en los túneles de vagonetas. Todo con MultiMesh (pocas llamadas).
+func _supports() -> void:
+	var hq := Settings.high_quality()
+	var posts: Array[Transform3D] = []
+	var beams: Array[Transform3D] = []
+	var bulbs: Array[Transform3D] = []
+	var rails: Array[Transform3D] = []
+	var sleepers: Array[Transform3D] = []
+	var count := 0
+	for pi in paths.size():
+		var pts: Array = paths[pi][2]
+		var half: float = float(paths[pi][1]) * 0.5
+		var with_rails := pi in [0, 3, 5]
+		var carry := 3.0
+		for seg in pts.size() - 1:
+			var a: Vector2 = pts[seg]
+			var b: Vector2 = pts[seg + 1]
+			var length := a.distance_to(b)
+			var dir := (b - a) / length
+			var side := dir.orthogonal()
+			var ang := atan2(dir.x, dir.y)
+			var bs := Basis(Vector3.UP, ang)
+			if with_rails:
+				var mid := (a + b) * 0.5
+				for o in [-0.55, 0.55]:
+					var rp: Vector2 = mid + side * o
+					rails.append(Transform3D(bs * Basis.from_scale(Vector3(1, 1, length + 0.6)), Vector3(rp.x, 0.07, rp.y)))
+				var t2 := 0.4
+				while t2 < length:
+					var sp := a + dir * t2
+					sleepers.append(Transform3D(bs, Vector3(sp.x, 0.03, sp.y)))
+					t2 += 1.1
+			var t := carry
+			while t < length:
+				var m := a + dir * t
+				t += 7.0
+				if _region_zone(m) == -1:
+					continue
+				var in_clear := false
+				for cl in clearings:
+					if m.distance_to(cl[0]) < float(cl[1]) - 1.0:
+						in_clear = true
+				if in_clear:
+					continue
+				for o in [-1.0, 1.0]:
+					var pp: Vector2 = m + side * (half + 0.25) * o
+					posts.append(Transform3D(bs, Vector3(pp.x, 1.75, pp.y)))
+				beams.append(Transform3D(bs * Basis.from_scale(Vector3(half * 2.0 + 1.2, 1, 1)), Vector3(m.x, 3.55, m.y)))
+				bulbs.append(Transform3D(bs, Vector3(m.x, 3.15, m.y)))
+				if count % (2 if hq else 4) == 0:
+					var l := OmniLight3D.new()
+					l.light_color = Color(1.0, 0.75, 0.45)
+					l.light_energy = 1.8
+					l.omni_range = 9.0
+					l.light_volumetric_fog_energy = 0.8
+					add_child(l)
+					l.position = Vector3(m.x, 3.0, m.y)
+					_power_lights.append(l)
+				count += 1
+			carry = t - length
+	var post := BoxMesh.new()
+	post.size = Vector3(0.3, 3.5, 0.3)
+	var beam := BoxMesh.new()
+	beam.size = Vector3(1.0, 0.3, 0.32)
+	var bulb := BoxMesh.new()
+	bulb.size = Vector3(0.2, 0.3, 0.2)
+	var rail := BoxMesh.new()
+	rail.size = Vector3(0.08, 0.08, 1.0)
+	var sleeper := BoxMesh.new()
+	sleeper.size = Vector3(1.6, 0.06, 0.22)
+	_detail_mm(post, Mats.bark(), posts, hq)
+	_detail_mm(beam, Mats.bark(), beams, hq)
+	_detail_mm(rail, Mats.flat("rail", Color(0.2, 0.18, 0.16), 0.4, 0.8), rails, false)
+	_detail_mm(sleeper, _wood(), sleepers, false)
+	var before := get_child_count()
+	_detail_mm(bulb, _bulb_mat(false), bulbs, false)
+	for i in range(before, get_child_count()):
+		_power_mats.append(get_child(i) as GeometryInstance3D)
+	# En las salas, una luz grande por sala (también depende del generador).
+	for cl in clearings:
+		var c: Vector2 = cl[0]
+		var l2 := OmniLight3D.new()
+		l2.light_color = Color(1.0, 0.8, 0.55)
+		l2.light_energy = 3.0
+		l2.omni_range = float(cl[1]) + 10.0
+		l2.omni_attenuation = 0.7
+		add_child(l2)
+		l2.position = Vector3(c.x, 7.0, c.y)
+		_power_lights.append(l2)
+
+
+func _bulb_mat(on: bool) -> Material:
+	if on:
+		return Mats.flat("bulb_on", Color(1.0, 0.85, 0.6), 0.4, 0.0, Color(1.0, 0.75, 0.4), 5.0)
+	return Mats.flat("bulb_off", Color(0.08, 0.07, 0.06), 0.4, 0.2)
+
+
+func _set_power(on: bool) -> void:
+	powered = on
+	if _env != null:
+		_env.ambient_light_energy = (3.0 if on else 2.5) * (1.0 if Settings.high_quality() else 1.15)
+	for l in _power_lights:
+		l.visible = on
+	for g in _power_mats:
+		g.material_override = _bulb_mat(on)
+
+
+## Enciende el generador (main.gd lo llama al pagar). Quita la compra y cambia el cartel.
+func power_on() -> void:
+	if powered:
+		return
+	_set_power(true)
+	var keep: Array[Dictionary] = []
+	for b in buyables:
+		if b["type"] == "generator":
+			var n: Node3D = b["node"]
+			n.get_meta("label").text = "Generador encendido"
+			(n.get_meta("light") as OmniLight3D).light_color = Color(0.4, 1.0, 0.4)
+			Sfx.loop_3d("generator", n, -4.0, 20.0)
+		else:
+			keep.append(b)
+	buyables = keep
+
+
+## Vagoneta de mina sobre ruedas; `full` = cargada de carbón con brasas.
+func _minecart(pos: Vector3, rot_y: float, full: bool) -> void:
+	var r := _root(pos, rot_y)
+	var metal := Mats.flat("cart_metal", Color(0.16, 0.13, 0.11), 0.5, 0.7)
+	var rust := Mats.flat("rust", Color(0.28, 0.13, 0.06), 0.9, 0.35)
+	_bx(r, Vector3(1.2, 0.08, 1.8), metal, Vector3(0, 0.5, 0))
+	_bx(r, Vector3(1.2, 0.7, 0.08), rust, Vector3(0, 0.85, 0.88))
+	_bx(r, Vector3(1.2, 0.7, 0.08), rust, Vector3(0, 0.85, -0.88))
+	_bx(r, Vector3(0.08, 0.7, 1.8), rust, Vector3(0.58, 0.85, 0))
+	_bx(r, Vector3(0.08, 0.7, 1.8), rust, Vector3(-0.58, 0.85, 0))
+	for x in [-0.62, 0.62]:
+		for z in [-0.6, 0.6]:
+			_cy(r, 0.22, 0.22, 0.1, metal, Vector3(x, 0.25, z), Vector3(0, 0, PI * 0.5), 10)
+	if full:
+		var coal := Mats.flat("coal", Color(0.03, 0.03, 0.03), 0.8, 0.0, Color(1.0, 0.3, 0.05), 0.35)
+		for i in 5:
+			var lump := MeshInstance3D.new()
+			var sm := SphereMesh.new()
+			sm.radius = 0.3
+			sm.height = 0.45
+			sm.radial_segments = 6
+			sm.rings = 3
+			lump.mesh = sm
+			lump.material_override = coal
+			r.add_child(lump)
+			lump.position = Vector3(rng.randf_range(-0.3, 0.3), 1.1, rng.randf_range(-0.55, 0.55))
+	_solid(r, Vector3(1.3, 1.2, 1.9), Vector3(0, 0.6, 0))
+	_block_box(pos, Vector2(0.7, 1.0), rot_y)
+
+
+## Generador de luz: motor, depósito, volante y luz de aviso roja (verde al encenderlo).
+func _generator(pos: Vector3, rot_y: float) -> void:
+	var r := _root(pos, rot_y)
+	var metal := Mats.flat("gen_metal", Color(0.18, 0.2, 0.16), 0.45, 0.7)
+	var rust := Mats.flat("rust", Color(0.28, 0.13, 0.06), 0.9, 0.35)
+	_bx(r, Vector3(3.0, 0.3, 1.8), rust, Vector3(0, 0.15, 0))
+	_bx(r, Vector3(1.8, 1.3, 1.2), metal, Vector3(-0.3, 0.95, 0))
+	_cy(r, 0.45, 0.45, 1.6, rust, Vector3(1.0, 0.8, 0), Vector3(PI * 0.5, 0, 0), 12)
+	var fly := Node3D.new()
+	r.add_child(fly)
+	fly.position = Vector3(-1.35, 1.0, 0)
+	_cy(fly, 0.6, 0.6, 0.12, metal, Vector3.ZERO, Vector3(0, 0, PI * 0.5), 14)
+	_cy(r, 0.1, 0.12, 2.4, metal, Vector3(-0.6, 2.4, -0.3), Vector3.ZERO, 8)
+	_bx(r, Vector3(0.5, 0.5, 0.1), Mats.flat("gen_panel", Color(0.05, 0.05, 0.05), 0.5, 0.2, Color(1.0, 0.6, 0.1), 1.2), Vector3(-0.3, 1.1, 0.62))
+	var l := OmniLight3D.new()
+	l.light_color = Color(1.0, 0.2, 0.1)
+	l.light_energy = 2.0
+	l.omni_range = 6.0
+	r.add_child(l)
+	l.position = Vector3(0, 2.2, 0.8)
+	var lbl := _price_label("Generador · 1000\nLuz, curación y munición")
+	r.add_child(lbl)
+	lbl.position = Vector3(0, 3.2, 0)
+	r.set_meta("label", lbl)
+	r.set_meta("light", l)
+	_solid(r, Vector3(3.0, 1.8, 1.8), Vector3(0, 0.9, 0))
+	_block_box(pos, Vector2(1.6, 1.0), rot_y)
+	var face := Vector3(sin(rot_y), 0, cos(rot_y))
+	buyables.append({"type": "generator", "pos": pos + face * 1.8, "price": 1000, "node": r})
+
+
+## Cristales de ceniza: prismas que brillan en naranja (decoración, con luz suave).
+func _crystals(pos: Vector3, size: float) -> void:
+	var r := _root(pos, rng.randf() * TAU)
+	var mat := Mats.flat("ash_crystal", Color(0.25, 0.08, 0.03), 0.2, 0.1, Color(1.0, 0.4, 0.1), 2.4)
+	for i in 6:
+		var pr := PrismMesh.new()
+		var h := size * rng.randf_range(0.5, 1.0)
+		pr.size = Vector3(size * 0.35, h, size * 0.35)
+		var mi := MeshInstance3D.new()
+		mi.mesh = pr
+		mi.material_override = mat
+		r.add_child(mi)
+		var a := TAU * float(i) / 6.0
+		mi.position = Vector3(cos(a), 0, sin(a)) * size * 0.25 + Vector3(0, h * 0.5, 0)
+		mi.rotation = Vector3(rng.randf_range(-0.4, 0.4), 0, rng.randf_range(-0.4, 0.4))
+	var l := OmniLight3D.new()
+	l.light_color = Color(1.0, 0.45, 0.15)
+	l.light_energy = 1.5
+	l.omni_range = size * 4.0
+	r.add_child(l)
+	l.position = Vector3(0, size, 0)
+	_solid(r, Vector3(size, size, size), Vector3(0, size * 0.5, 0))
+	_block(pos, size * 0.6)
