@@ -21,22 +21,24 @@ descripcion: Estado del shooter: v0.4c (aliados, mesa de armero, munición espec
 
 - **v0.4c hecha** (plan `docs/brief-05.md`, parte B): **mesa de armero** en el claro inicial (5 mejoras y nivel de arma), **munición especial** (incendiaria, hielo, perforante) en micro secciones de 6000+, **aliados** tras cada jefe (Médico, Intendente, Guardián, Artillero; disparan solos, se curan, derribado y levantar con E) y **baliza de refuerzo** (4000 +1000, tope 5). Pruebas 31/31 y anteriores en verde. `build/v0.4c.exe` y `build/v0.4c.apk`; APK: `https://leonardo.tailbb8797.ts.net/v0.4c.apk` (servidor local hasta 2 h).
 - **v0.4d hecha** (pedido de Leonardo; el arte nuevo queda para después): **energía** en los 3 mapas (generador; las armas de pared fuera del claro inicial, las cercas, la mesa de armaduras y el cofre la necesitan), **cercas eléctricas** (750, 25 s encendidas, 30 s de recarga), **Cofre del núcleo** (5000; pide todas las zonas abiertas y energía; da el **Desintegrador**, munición de energía explosiva), **mesa de armaduras** (vida, escudo, velocidad, resistencia, regeneración) y **modo de prueba** en el menú (inmortal, Brasas infinitas, panel con F1 o PRUEBA: saltar rondas, jefe, abrir todo, energía, aliado, munición). Pruebas 38/38 y anteriores en verde. `build/v0.4d.exe` y `build/v0.4d.apk`; APK: `https://leonardo.tailbb8797.ts.net/v0.4d.apk` (servidor local hasta 2 h).
-- Leonardo confirmó que **v0.4d funciona bien** (2026-12-14). **Plan de arte nuevo** detallado en `docs/brief-06.md` (fases A1-A5); espera su OK.
+- Leonardo confirmó que **v0.4d funciona bien** (2026-12-14). **Plan de arte nuevo** en `docs/brief-06.md` (fases A1-A5), aprobado.
+- **v0.5a1 hecha** (fase A1): **desmembramiento** del Hueco y el Ahogado (sin piernas cojean o se arrastran, sin brazos pegan menos; piezas y sangre en el suelo), **Brasa** que estalla si se queda pegada 1,5 s, **Coloso** con furia bajo el 50 % y roca lanzada, opción «Sangre reducida». Prueba 26/26 y anteriores en verde. `build/v0.5a1.exe` y `build/v0.5a1.apk`; APK: `https://leonardo.tailbb8797.ts.net/v0.5a1.apk` (servidor local hasta 2 h).
 - **Plan v0.5** (`docs/brief-05.md`): arte propio con desmembramiento, enemigos y protagonista nuevos, feed de comunidad, cooperativo y mods siguen como plan, sin código.
 
 ## Entregas vigentes
-- `game/` · 2D (v0.1–v0.2); `game3d/` · 3D (v0.4d, 3 mapas); `build/` · v0.1 … v0.4a7, v0.4c, v0.4d (.exe y .apk)
+- `game/` · 2D (v0.1–v0.2); `game3d/` · 3D (v0.5a1, 3 mapas); `build/` · v0.1 … v0.4a7, v0.4c, v0.4d, v0.5a1 (.exe y .apk)
 - `docs/brief-01` a `brief-04`, `docs/balance-02.md`, `docs/avance-04.md`
 - `docs/00` a `03` · historia (borrador no aprobado), GDD, marketing, monetización
 
 ## Pendientes
-1. Leonardo: probar el APK v0.4d en el teléfono y `build/v0.4d.exe` en PC (el modo de prueba sirve para revisar todo rápido).
+1. Leonardo: probar v0.5a1 (PC y teléfono): desmembramiento, Brasa, Coloso.
+2. Fases A2 (guía de estilo) y A3 (modelos nuevos por código y protagonista robot) de `docs/brief-06.md`.
 2. Fase **0.4b**: salto y salto ágil (los troncos del Sendero serán saltables).
 3. Fases 0.4d y 0.4e (incluye el jefe del mapa 1, El Guardabosques); que el generador del mapa 3 controle también la Forja y Brebajes cuando existan.
 4. Historia (sesión aparte), GDD, marketing, precios de DLC; acceso anticipado al llegar a Steam.
 
 ## Siguiente paso
-Leonardo prueba v0.4d (PC y teléfono); con su visto bueno, fase 0.4b (salto).
+Leonardo prueba v0.5a1 (PC y teléfono); luego A2-A3; con su visto bueno, fase 0.4b (salto).
 
 ## Relacionado
 - [[juego-shooter/docs/avance-04|Avance v0.4]] · [[juego-shooter/bitacora|Bitácora]] · [[_agentes/TABLERO|Tablero]] · [[_conocimiento/godot-verificar-headless-y-prueba-de-humo|Verificar Godot]]

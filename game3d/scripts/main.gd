@@ -1015,6 +1015,69 @@ func throw_mud(from: Vector3, to: Vector3) -> void:
 	mt.tween_callback(mark.queue_free)
 
 
+## v0.5a1: el Coloso lanza una roca en arco; aviso en el suelo; 20 de daño a menos de 1,8 m.
+const ROCK_DAMAGE := 20.0
+const ROCK_RADIUS := 1.8
+var _rock_material: StandardMaterial3D
+
+
+func throw_rock(from: Vector3, to: Vector3) -> void:
+	if _rock_material == null:
+		_rock_material = StandardMaterial3D.new()
+		_rock_material.albedo_color = Color(0.3, 0.28, 0.26)
+		_rock_material.roughness = 0.95
+	var rock := MeshInstance3D.new()
+	var sm := SphereMesh.new()
+	sm.radius = 0.5
+	sm.height = 0.8
+	sm.radial_segments = 7
+	sm.rings = 4
+	rock.mesh = sm
+	rock.material_override = _rock_material
+	rock.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	game.add_child(rock)
+	var a := from
+	var b := Vector3(to.x, 0.3, to.z)
+	rock.global_position = a
+	var tw := rock.create_tween()
+	tw.tween_method(func(t: float) -> void:
+		if is_instance_valid(rock):
+			rock.global_position = a.lerp(b, t) + Vector3(0, sin(t * PI) * 4.0, 0)
+			rock.rotation = Vector3(t * 9.0, t * 5.0, 0), 0.0, 1.0, 1.1)
+	tw.tween_callback(func() -> void:
+		_rock_land(b)
+		rock.queue_free())
+	var mark := MeshInstance3D.new()
+	var cm := CylinderMesh.new()
+	cm.top_radius = ROCK_RADIUS
+	cm.bottom_radius = ROCK_RADIUS
+	cm.height = 0.03
+	cm.radial_segments = 18
+	mark.mesh = cm
+	var mm := StandardMaterial3D.new()
+	mm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	mm.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	mm.albedo_color = Color(1.0, 0.2, 0.1, 0.32)
+	mark.material_override = mm
+	mark.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	game.add_child(mark)
+	mark.global_position = Vector3(to.x, 0.06, to.z)
+	var mt := mark.create_tween()
+	mt.tween_interval(1.1)
+	mt.tween_callback(mark.queue_free)
+
+
+func _rock_land(p: Vector3) -> void:
+	Sfx.play("door", p, 3.0, 0.2)
+	Mats.burst(game, p + Vector3(0, 0.4, 0), Color(0.35, 0.32, 0.3), 26, 6.0, 0.3, false)
+	var victims: Array = [player]
+	victims.append_array(allies)
+	for v in victims:
+		if is_instance_valid(v) and v.get("dead") != true:
+			if Vector2(v.global_position.x - p.x, v.global_position.z - p.z).length() < ROCK_RADIUS:
+				v.take_damage(ROCK_DAMAGE, p)
+
+
 var _mud_material: StandardMaterial3D
 
 

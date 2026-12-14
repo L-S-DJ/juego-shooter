@@ -8,7 +8,7 @@ const Settings := preload("res://scripts/settings.gd")
 const WorldScript := preload("res://scripts/world.gd")
 const MainScript := preload("res://scripts/main.gd")
 const GAME_SCENE := "res://scenes/main.tscn"
-const VERSION := "v0.4d · prototipo"
+const VERSION := "v0.5a1 · prototipo"
 const CONTROLS := "WASD · mover\nShift · correr\nRatón · apuntar\nClic izquierdo · disparar o usar\nR · recargar\n1-5 o rueda · elegir ranura\nE · recoger, comprar o abrir zonas\nG · tirar el objeto de la ranura · Tab · inventario\nRetroceso · saltar el descanso\nEsc · pausa"
 const CONTROLS_TOUCH := "Palanca izquierda · moverse (al fondo, correr)\nPalanca derecha · apuntar y disparar\nDisparo automático: solo mientras se mueve\ncon la palanca izquierda (se puede apagar)\nE · recoger, comprar · R · recargar\nToque una ranura para elegirla · TIRAR · soltarla\nARMA · siguiente ranura · II · pausa"
 
@@ -269,6 +269,8 @@ func _page_options() -> Control:
 
 	var af := _check("Disparo automático al moverse (táctil)", bool(Settings.value("auto_disparo")))
 	af.toggled.connect(func(on: bool) -> void: Settings.set_value("auto_disparo", on))
+	var bl := _check("Sangre reducida", Settings.value("sangre") == "reducida")
+	bl.toggled.connect(func(on: bool) -> void: Settings.set_value("sangre", "reducida" if on else "normal"))
 	p.add_child(af)
 
 	if not Settings.is_mobile():

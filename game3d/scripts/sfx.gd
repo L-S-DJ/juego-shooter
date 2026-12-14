@@ -313,3 +313,4 @@ func _build_all() -> void:
 		var sq := 1.0 if sin(TAU * (140.0 + 900.0 * exp(-t * 30.0)) * t) > 0.0 else -1.0
 		zap[i] = (sq * 0.35 + _n() * 0.45) * env
 	streams["zap"] = _to_stream(zap)
+	streams["beep"] = _to_stream(_tone(0.09, [1900.0], 0.002, 0.06, 2, 0.4, 0.0))

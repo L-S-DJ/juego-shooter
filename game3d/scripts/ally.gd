@@ -264,6 +264,8 @@ func _fire(delta: float) -> void:
 			end = res["position"]
 			var col = res["collider"]
 			if col != null and col.is_in_group("enemies") and col.has_method("take_damage"):
+				if col.has_method("limb_hit"):
+					col.limb_hit(end, dmg)
 				col.take_damage(dmg, global_position)
 		_tracer(origin, end)
 

@@ -8,6 +8,11 @@ descripcion: Historia de juego-shooter; la entrada más nueva arriba. Solo se a�
 
 Entrada nueva arriba. Estado actual: [[juego-shooter/ultimo-avance|último avance]].
 
+## 2026-12-14 17:25 · claude-code (Opus 5.5) · v0.5a1 arte nuevo fase A1
+- OK de Leonardo al plan brief-06 con las recomendaciones. Desmembramiento (Hueco, Ahogado), mecha por contacto de la Brasa, furia y roca del Coloso, piernas en todas las criaturas, opción «Sangre reducida». Inspiraciones añadidas a `CLAUDE.md`.
+- Verificación: 26/26 + anteriores en verde. Export `v0.5a1.exe` y `v0.5a1.apk`, APK por Tailscale (solo red privada).
+- Costo: una sesión de Claude Code, sin gastos externos.
+
 ## 2026-12-14 16:45 · claude-code (Opus 5.5) · plan de arte nuevo (brief-06)
 - Leonardo confirma que v0.4d funciona bien. Plan de la parte A por fases (A1 mecánicas, A2 guía de estilo, A3 modelos por código, A4 prueba con Meshy opcional, A5 resto); sin código, espera OK.
 

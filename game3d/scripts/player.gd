@@ -470,6 +470,8 @@ func _shoot(it: Dictionary, w: Dictionary) -> void:
 					col.set("last_crit", crit)
 					crit_hit = crit_hit or crit
 				var hd := dmg * (1.15 if special == "perforante" and col.get("is_boss") == true else 1.0)
+				if col.has_method("limb_hit"):
+					col.limb_hit(end, hd)
 				col.take_damage(hd, global_position)
 				if special != "" and col.has_method("apply_status"):
 					col.apply_status(special, hd)
@@ -516,6 +518,8 @@ func _explode_at(pos: Vector3, dmg: float, radius: float, crit: bool, hit_enemie
 		var f := 1.0 if dd < radius * 0.5 else 0.6
 		if e.get("last_crit") != null:
 			e.set("last_crit", crit)
+		if e.has_method("limb_hit"):
+			e.limb_hit(pos, dmg * f)
 		e.take_damage(dmg * f, pos)
 		if special != "" and e.has_method("apply_status"):
 			e.apply_status(special, dmg * f)

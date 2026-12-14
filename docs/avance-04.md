@@ -64,6 +64,14 @@ Pedido: mapa con ramificaciones (menos cuadrado), estructuras decorativas (choza
 ### Arte
 Estructuras hechas por código con piezas simples (mismo estilo que v0.4a). Modelos gratuitos CC0 (Kenney, Poly Haven) solo con aprobación de Leonardo.
 
+## 0.5a1 · detalle (plan [[juego-shooter/docs/brief-06|brief-06]], fase A1; OK de Leonardo 2026-12-14)
+- [x] **Desmembramiento** (Hueco y Ahogado): cada brazo y pierna tiene el 35 % de la vida; el 60 % de los impactos va a una pieza (lado según el punto del impacto; también las explosiones y los aliados). La pieza cae al suelo (máximo 24 a la vez), sale sangre oscura con mancha en el suelo y se ganan Brasas (+10 con el −12 %). Sin una pierna 60 % de velocidad y cojea; sin las dos se arrastra (30 %). Sin un brazo −50 % de daño; sin los dos muerde (−80 %).
+- [x] **Brasa con mecha por contacto:** a menos de 1,6 m del objetivo se hincha, se pone roja y pita cada vez más rápido; a los 1,5 s estalla (25 de daño en 3 m al jugador y aliados; no paga baja). Si se aleja más de 2,2 m, la mecha se reinicia. Sigue mordiendo mientras tanto.
+- [x] **Coloso:** con menos del 50 % de vida entra en **furia** (+40 % de daño, golpes un 30 % más seguidos, brillo rojo). Cada 8 s, si usted está entre 6 y 15 m y lo ve, **lanza una roca** en arco con aviso rojo en el suelo (20 de daño en 1,8 m).
+- [x] Todas las criaturas tienen piernas (caminan alternándolas). Opción **«Sangre reducida»** en Opciones (sin piezas en el suelo y menos partículas).
+- Regla de inspiración: Dead Space, Left 4 Dead, Minecraft y Tesla (Optimus) añadidos a la lista de `CLAUDE.md`.
+- Verificación: prueba nueva 26/26 (3 corridas) y anteriores en verde (38/38, 60/60, 31/31, 21/21, 14/14, puntería). Exportadas `build/v0.5a1.exe` y `build/v0.5a1.apk`.
+
 ## 0.4d · detalle (pedido de Leonardo tras v0.4c, 2026-12-14; el arte nuevo queda para después)
 - [x] **Energía en los 3 mapas:** todo empieza apagado. Las armas de pared fuera del claro inicial, la mesa de armaduras, las cercas y el Cofre del núcleo piden energía (la etiqueta dice «requiere energía»). Generador de 1000 en el Bosque y la Aldea; en las Minas es el generador que ya había.
 - [x] **Cercas eléctricas:** 2 por mapa, en los senderos más largos (en la Aldea no van en los puentes). Interruptor de 750: encendida 25 s, 150 de daño cada 0,25 s (jefes 25 %, al jugador 8), luego 30 s de recarga.

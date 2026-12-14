@@ -4,10 +4,38 @@ extends CharacterBody3D
 ## madre (mapa 2, invoca ahogados) y capataz (mapa 3, embiste).
 ## v0.4a7: la Madre lanza fango (daña y frena) y el Capataz da un pisotón de ceniza en área.
 ## v0.4c: estados por munición especial (quemadura, frío, congelación) y ataque a los aliados cercanos.
+## v0.5a1: desmembramiento (hueco y ahogado), mecha por contacto de la brasa, furia y roca del coloso.
 
 signal died(enemy: Node3D)
 
 const Mats := preload("res://scripts/materials.gd")
+const Settings := preload("res://scripts/settings.gd")
+
+## Criaturas que pierden brazos y piernas. Cada pieza tiene el 35 % de la vida.
+const DISMEMBER := ["hueco", "ahogado"]
+const LIMB_HP := 0.35
+const LIMB_CHANCE := 0.6                 # parte de los impactos que va a una pieza (el resto, al torso)
+const LEG_SPEED := [1.0, 0.6, 0.3]       # sin piernas: −40 % / se arrastra (−70 %)
+const ARM_DAMAGE := [1.0, 0.5, 0.2]      # sin brazos: −50 % / solo muerde (−80 %)
+const BLOOD := Color(0.42, 0.03, 0.04)
+const PIECES_MAX := 24                   # piezas caídas a la vez en el suelo
+## Brasa: mecha por contacto.
+const FUSE_NEAR := 1.6
+const FUSE_FAR := 2.2                    # si se aleja más, la mecha se reinicia
+const FUSE_TIME := 1.5
+const FUSE_DAMAGE := 25.0
+const FUSE_RADIUS := 3.0
+## Coloso: furia y roca.
+const RAGE_AT := 0.5
+const RAGE_DAMAGE := 1.4
+const RAGE_RATE := 0.7                   # tiempo entre golpes ×0,7 (un 30 % más rápido)
+const ROCK_EVERY := 8.0
+const ROCK_MIN := 6.0
+const ROCK_MAX := 15.0
+
+static var _pieces := 0
+static var _stains := 0
+static var _stain_mat: StandardMaterial3D
 
 const TYPES := {
 	"hueco": {"hp": 60.0, "speed": 3.8, "damage": 12.0, "range": 1.7, "cooldown": 1.0, "scale": 1.0,
@@ -79,6 +107,19 @@ var _arm_l: Node3D
 var _arm_r: Node3D
 var _flash := 0.0
 var _base_emission := Color.BLACK
+var _leg_l: Node3D
+var _leg_r: Node3D
+var _base_scale := 1.0
+var limbs := {}                         # "arm_l" | "arm_r" | "leg_l" | "leg_r" → {"node", "hp"}
+var lost_legs := 0
+var lost_arms := 0
+var limb_count := 0                     # piezas perdidas (para pruebas)
+var fuse := 0.0                         # brasa: segundos pegada al objetivo
+var _beep_t := 0.0
+var rage := false                       # coloso con poca vida
+var _rock_t := 4.0
+var _rock_wind := 0.0
+var rocks_thrown := 0
 
 
 ## speed_mult: curva de velocidad por ronda (0.55 en la ronda 1 → 1.0 desde la 6).
@@ -133,6 +174,7 @@ func _build(d: Dictionary) -> void:
 	_model = Node3D.new()
 	add_child(_model)
 	_model.scale = Vector3.ONE * s
+	_base_scale = s
 
 	var body := MeshInstance3D.new()
 	var bm := CapsuleMesh.new()
@@ -188,6 +230,12 @@ func _build(d: Dictionary) -> void:
 			horn.rotation.z = -x * 2.5
 	_arm_l = _make_arm(-0.45)
 	_arm_r = _make_arm(0.45)
+	_leg_l = _make_leg(-0.17)
+	_leg_r = _make_leg(0.17)
+	if kind in DISMEMBER:
+		var lh := max_hp * LIMB_HP
+		limbs = {"arm_l": {"node": _arm_l, "hp": lh}, "arm_r": {"node": _arm_r, "hp": lh},
+			"leg_l": {"node": _leg_l, "hp": lh}, "leg_r": {"node": _leg_r, "hp": lh}}
 
 
 func _make_arm(x: float) -> Node3D:
@@ -203,6 +251,21 @@ func _make_arm(x: float) -> Node3D:
 	pivot.add_child(arm)
 	arm.position = Vector3(0, -0.45, -0.1)
 	pivot.rotation.x = -1.0
+	return pivot
+
+
+func _make_leg(x: float) -> Node3D:
+	var pivot := Node3D.new()
+	_model.add_child(pivot)
+	pivot.position = Vector3(x, 0.62, 0.0)
+	var leg := MeshInstance3D.new()
+	var lm := CapsuleMesh.new()
+	lm.radius = 0.1
+	lm.height = 0.72
+	leg.mesh = lm
+	leg.material_override = _mat
+	pivot.add_child(leg)
+	leg.position = Vector3(0, -0.3, 0)
 	return pivot
 
 
@@ -280,6 +343,7 @@ func _physics_process(delta: float) -> void:
 	var spd := speed * (0.7 if _t < 2.0 else 1.0)
 	if _slow_t > 0.0:
 		spd *= 0.6
+	spd *= LEG_SPEED[lost_legs]
 	if nav != null and not water_immune:
 		spd *= nav.slow_factor(global_position)
 	var reach := dist <= attack_range and _clear_to_target()
@@ -308,10 +372,20 @@ func _physics_process(delta: float) -> void:
 		rotation.y = lerp_angle(rotation.y, target_yaw, delta * 8.0)
 
 	# Animación procedural
-	var walk := sin(_t * speed * 2.2)
-	_model.position.y = absf(walk) * 0.06
-	_arm_l.rotation.x = -1.1 + walk * 0.35
-	_arm_r.rotation.x = -1.1 - walk * 0.35
+	var walk := sin(_t * maxf(spd, 1.0) * 2.2)
+	if lost_legs >= 2:
+		# Se arrastra boca abajo tirando de los brazos.
+		_model.rotation.x = lerp_angle(_model.rotation.x, -1.25, delta * 6.0)
+		_model.position.y = 0.12
+		_arm_l.rotation.x = -2.6 + walk * 0.5
+		_arm_r.rotation.x = -2.6 - walk * 0.5
+	else:
+		_model.position.y = absf(walk) * (0.16 if lost_legs == 1 else 0.06)
+		_model.rotation.z = absf(walk) * 0.18 * (1.0 if limbs.has("leg_l") else -1.0) if lost_legs == 1 else 0.0
+		_arm_l.rotation.x = -1.1 + walk * 0.35
+		_arm_r.rotation.x = -1.1 - walk * 0.35
+		_leg_l.rotation.x = walk * 0.55
+		_leg_r.rotation.x = -walk * 0.55
 
 
 ## Vigila si la criatura quedó atrapada y la recoloca:
@@ -351,13 +425,24 @@ func _clear_to_target() -> bool:
 	return get_world_3d().direct_space_state.intersect_ray(q).is_empty()
 
 
+## Daño de un golpe: menos sin brazos, más con furia.
+func attack_damage() -> float:
+	return damage * ARM_DAMAGE[lost_arms] * (RAGE_DAMAGE if rage else 1.0)
+
+
 func _attack() -> void:
 	var tw := create_tween()
-	tw.tween_property(_arm_r, "rotation:x", -2.2, 0.08)
-	tw.tween_property(_arm_r, "rotation:x", -0.4, 0.12)
+	var arm: Node3D = _arm_r if _arm_r.visible else (_arm_l if _arm_l.visible else null)
+	if arm != null:
+		tw.tween_property(arm, "rotation:x", -2.2, 0.08)
+		tw.tween_property(arm, "rotation:x", -0.4, 0.12)
+	else:
+		# Sin brazos: muerde (se lanza hacia delante con la cabeza).
+		tw.tween_property(_model, "position:z", -0.35, 0.08)
+		tw.tween_property(_model, "position:z", 0.0, 0.12)
 	Sfx.play("growl", global_position, -6.0, 0.3)
 	if target.global_position.distance_to(global_position) <= attack_range + 0.6 and target.has_method("take_damage"):
-		target.take_damage(damage, global_position)
+		target.take_damage(attack_damage(), global_position)
 
 
 func take_damage(amount: float, from: Vector3) -> void:
@@ -379,6 +464,9 @@ func _die() -> void:
 	remove_from_group("enemies")
 	Sfx.play("death", global_position, 0.0, 0.15)
 	Mats.burst(get_parent(), global_position + Vector3(0, 1.0, 0), Color(0.4, 1.0, 0.6) if kind == "hueco" else Color(1.0, 0.4, 0.1), 60 if is_boss else 24, 9.0 if is_boss else 6.0, 0.3)
+	if kind in DISMEMBER:
+		Mats.burst(get_parent(), global_position + Vector3(0, 0.9, 0), BLOOD, 18 if _blood_full() else 6, 4.0, 0.16, false)
+		_stain(global_position, 0.8)
 	died.emit(self)
 	var tw := create_tween()
 	tw.tween_property(_model, "rotation:x", -PI * 0.5, 0.35).set_ease(Tween.EASE_IN)
@@ -454,6 +542,10 @@ func _retarget() -> void:
 # ------------------------------------------------------------------ v0.4a6: carbonero y jefes
 ## Comportamientos propios. Devuelve true si ya movió a la criatura este cuadro.
 func _special(delta: float, to: Vector3, dist: float) -> bool:
+	if kind == "brasa":
+		return _brasa_fuse(delta, dist)
+	if kind == "coloso":
+		return _coloso(delta, to, dist)
 	if _explode and _fuse_t >= 0.0:
 		# Mecha encendida: se queda quieto, brilla y estalla.
 		_fuse_t -= delta
@@ -579,3 +671,172 @@ func _blow_up() -> void:
 	if target != null and is_instance_valid(target) and target.global_position.distance_to(global_position) < 3.2 and _clear_to_target():
 		target.take_damage(damage, global_position)
 	_die()
+
+
+# ------------------------------------------------------------------ v0.5a1: desmembramiento
+func _blood_full() -> bool:
+	return Settings.value("sangre") != "reducida"
+
+
+## Un impacto en `point` (posición global) puede ir a un brazo o una pierna (lado según el punto).
+func limb_hit(point: Vector3, amount: float) -> void:
+	if dead or limbs.is_empty() or randf() > LIMB_CHANCE:
+		return
+	var lp := to_local(point)
+	var left := lp.x < 0.0 if absf(lp.x) > 0.08 else randf() < 0.5
+	var key := ("arm_" if randf() < 0.5 else "leg_") + ("l" if left else "r")
+	if not limbs.has(key):
+		key = limbs.keys()[randi() % limbs.size()]
+	limbs[key]["hp"] = float(limbs[key]["hp"]) - amount
+	if float(limbs[key]["hp"]) <= 0.0:
+		sever(key)
+
+
+## Arranca una pieza: se oculta, cae una copia al suelo, sale sangre y se aplica el efecto.
+func sever(key: String) -> void:
+	if not limbs.has(key):
+		return
+	var node: Node3D = limbs[key]["node"]
+	limbs.erase(key)
+	if key.begins_with("leg"):
+		lost_legs += 1
+	else:
+		lost_arms += 1
+	limb_count += 1
+	var at := node.global_position
+	node.visible = false
+	var full := _blood_full()
+	Mats.burst(get_parent(), at, BLOOD, 16 if full else 5, 4.0, 0.14, false)
+	if full:
+		_drop_piece(node)
+	_stain(at, 0.45)
+	Sfx.play("hit", at, 3.0, 0.3)
+	if main != null and main.has_method("add_money"):
+		main.add_money(10)
+
+
+## Mancha de sangre en el suelo (sin luz propia: se ve también de noche); se borra a los 6 s.
+func _stain(at: Vector3, r: float) -> void:
+	if _stains >= PIECES_MAX:
+		return
+	if _stain_mat == null:
+		_stain_mat = StandardMaterial3D.new()
+		_stain_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		_stain_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		_stain_mat.albedo_color = Color(0.32, 0.02, 0.03, 0.85)
+	var mi := MeshInstance3D.new()
+	var cm := CylinderMesh.new()
+	cm.top_radius = r
+	cm.bottom_radius = r
+	cm.height = 0.02
+	cm.radial_segments = 10
+	mi.mesh = cm
+	mi.material_override = _stain_mat
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	get_parent().add_child(mi)
+	mi.global_position = Vector3(at.x + randf_range(-0.2, 0.2), 0.05, at.z + randf_range(-0.2, 0.2))
+	mi.scale = Vector3(0.3, 1, 0.3)
+	_stains += 1
+	var tw := mi.create_tween()
+	tw.tween_property(mi, "scale", Vector3(randf_range(0.9, 1.3), 1, randf_range(0.9, 1.3)), 0.3)
+	tw.tween_interval(6.0)
+	tw.tween_property(mi, "scale", Vector3(0.01, 1, 0.01), 0.6)
+	tw.tween_callback(func() -> void:
+		_stains -= 1
+		mi.queue_free())
+
+
+func _drop_piece(node: Node3D) -> void:
+	if _pieces >= PIECES_MAX or node.get_child_count() == 0:
+		return
+	var src := node.get_child(0) as MeshInstance3D
+	var piece := MeshInstance3D.new()
+	piece.mesh = src.mesh
+	piece.material_override = src.material_override
+	piece.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	get_parent().add_child(piece)
+	piece.global_transform = src.global_transform
+	_pieces += 1
+	var g := piece.global_position
+	var land := Vector3(g.x + randf_range(-0.9, 0.9), 0.1 * _base_scale, g.z + randf_range(-0.9, 0.9))
+	var tw := piece.create_tween()
+	tw.tween_property(piece, "global_position", land, 0.35).set_ease(Tween.EASE_IN)
+	tw.parallel().tween_property(piece, "rotation", Vector3(PI * 0.5, randf() * TAU, randf_range(-0.5, 0.5)), 0.35)
+	tw.tween_interval(4.0)
+	tw.tween_property(piece, "scale", Vector3.ONE * 0.01, 0.5)
+	tw.tween_callback(func() -> void:
+		_pieces -= 1
+		piece.queue_free())
+
+
+# ------------------------------------------------------------------ v0.5a1: brasa y coloso
+## Brasa pegada al objetivo: se hincha, pita cada vez más rápido y estalla a los 1,5 s.
+## Sigue moviéndose y mordiendo (devuelve false); si se aleja, la mecha se reinicia.
+func _brasa_fuse(delta: float, dist: float) -> bool:
+	if dist < FUSE_NEAR:
+		fuse += delta
+	elif dist > FUSE_FAR:
+		fuse = 0.0
+	if fuse <= 0.0:
+		_model.scale = Vector3.ONE * _base_scale
+		return false
+	var k := clampf(fuse / FUSE_TIME, 0.0, 1.0)
+	_model.scale = Vector3.ONE * _base_scale * (1.0 + 0.4 * k)
+	_flash = 0.9 if sin(_t * (12.0 + 40.0 * k)) > 0.0 else 0.1
+	_beep_t -= delta
+	if _beep_t <= 0.0:
+		_beep_t = lerpf(0.4, 0.08, k)
+		Sfx.play("beep", global_position, -2.0, 0.0)
+	if fuse >= FUSE_TIME:
+		_brasa_blow()
+		return true
+	return false
+
+
+func _brasa_blow() -> void:
+	exploded = true
+	var pos := global_position + Vector3(0, 0.6, 0)
+	Sfx.play("shotgun", pos, 2.0, 0.1)
+	Mats.burst(get_parent(), pos, Color(1.0, 0.5, 0.1), 40, 8.0, 0.3)
+	Mats.burst(get_parent(), pos, Color(0.15, 0.1, 0.08), 20, 3.0, 0.45, false)
+	var victims: Array = []
+	if _player != null and is_instance_valid(_player):
+		victims.append(_player)
+	if main != null and main.get("allies") != null:
+		victims.append_array(main.allies)
+	for v in victims:
+		if is_instance_valid(v) and v.get("dead") != true and (v as Node3D).global_position.distance_to(global_position) < FUSE_RADIUS:
+			v.take_damage(FUSE_DAMAGE, global_position)
+	_die()
+
+
+## Coloso: furia con poca vida y roca lanzada a media distancia (con aviso en el suelo).
+func _coloso(delta: float, to: Vector3, dist: float) -> bool:
+	if not rage and hp < max_hp * RAGE_AT:
+		rage = true
+		cooldown *= RAGE_RATE
+		_base_emission = Color(0.7, 0.06, 0.02)
+		Sfx.play("growl", global_position, 6.0, 0.0)
+		Mats.burst(get_parent(), global_position + Vector3(0, 2.0, 0), Color(1.0, 0.15, 0.05), 24, 5.0, 0.25)
+	if _rock_wind > 0.0:
+		_rock_wind -= delta
+		velocity.x = 0.0
+		velocity.z = 0.0
+		move_and_slide()
+		_arm_l.rotation.x = -3.0
+		_arm_r.rotation.x = -3.0
+		if _rock_wind <= 0.0 and main != null and main.has_method("throw_rock"):
+			var lead: Vector3 = target.global_position + Vector3(target.velocity.x, 0, target.velocity.z) * 0.6
+			main.throw_rock(global_position + Vector3(0, 2.5, 0), lead)
+			rocks_thrown += 1
+			var tw := create_tween()
+			tw.tween_property(_arm_r, "rotation:x", -0.5, 0.15)
+		return true
+	_rock_t -= delta
+	if _rock_t <= 0.0 and dist >= ROCK_MIN and dist <= ROCK_MAX and _clear_to_target():
+		_rock_t = ROCK_EVERY
+		_rock_wind = 0.6
+		rotation.y = atan2(-to.x, -to.z)
+		Sfx.play("growl", global_position, 4.0, 0.1)
+		return true
+	return false

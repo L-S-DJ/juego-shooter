@@ -9,9 +9,9 @@ descripcion: Plan v0.5 (sin código): arte propio con desmembramiento, enemigos 
 **Estado:** parte B **hecha** en v0.4c (OK de Leonardo del 2026-12-14, decisiones B.6 según la recomendación); partes A y C siguen como plan. Detalle en [[juego-shooter/docs/avance-04|avance-04]].
 La **parte B** (aliados y mejoras) se empieza solo con el OK de Leonardo. La **parte A** (arte) y la **parte C** (comunidad, cooperativo y mods) quedan en la hoja de ruta, sin fecha.
 
-## Regla de inspiración (pendiente de confirmar)
+## Regla de inspiración (confirmada por Leonardo, 2026-12-14)
 Dead Space, Left 4 Dead, Minecraft y el robot Optimus de Tesla se usan **solo como referencia de sensación y mecánica**. Los diseños son propios: no se copian siluetas reconocibles, nombres, logotipos, sonidos ni colores de marca.
-**Decisión pendiente:** añadir estas cuatro obras a la lista de inspiraciones no copiables de `CLAUDE.md`.
+**Hecho:** las cuatro obras están en la lista de inspiraciones no copiables de `CLAUDE.md`.
 
 ---
 
