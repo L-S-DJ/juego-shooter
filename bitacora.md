@@ -8,6 +8,11 @@ descripcion: Historia de juego-shooter; la entrada más nueva arriba. Solo se a�
 
 Entrada nueva arriba. Estado actual: [[juego-shooter/ultimo-avance|último avance]].
 
+## 2026-12-14 18:30 · claude-code (Opus 5.5) · v0.5a3 guía de estilo y modelos nuevos
+- Pedido de Leonardo: avanzar las 2 versiones siguientes (A2 y A3) y una sola forma barata de jugar en PC.
+- Siluetas flaco/bulbo/bruto, venas que laten, brillo por criatura, protagonista robot. `build/jugar.cmd` abre `game3d/` con Godot, sin exportar. Pruebas anteriores en verde.
+- Costo: una sesión de Claude Code, sin gastos externos.
+
 ## 2026-12-14 17:45 · claude-code (Opus 5.5) · v0.5a1 no abría en PC
 - Causa: el Control inteligente de aplicaciones de Windows bloqueó `v0.5a1.exe` (sin firma); `v0.4d.exe` sí abre. Solución: `build/v0.5a1.pck` + `build/jugar-v0.5a1.cmd` (abre el paquete con Godot instalado). Probado: abre bien.
 - Leonardo: dejar de hacer APK por el momento.

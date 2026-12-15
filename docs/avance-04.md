@@ -64,6 +64,13 @@ Pedido: mapa con ramificaciones (menos cuadrado), estructuras decorativas (choza
 ### Arte
 Estructuras hechas por código con piezas simples (mismo estilo que v0.4a). Modelos gratuitos CC0 (Kenney, Poly Haven) solo con aprobación de Leonardo.
 
+## 0.5a3 · detalle (fases A2 y A3 de [[juego-shooter/docs/brief-06|brief-06]], 2026-12-14)
+- [x] **A2 · Guía de estilo aplicada:** brillo propio por criatura (Hueco verde, Brasa naranja, Coloso rojo, Ahogado azul, Carbonero amarillo) y 3 siluetas: **flaco** (Hueco, Ahogado, Madre), **bulbo** (Brasa, Carbonero) y **bruto** (Coloso, Capataz).
+- [x] **A3 · Modelos nuevos por código:** flaco con torso encorvado, púas de hueso, cabeza alargada con mandíbula, brazos de 2 tramos con cuchilla de hueso; bulbo hinchado con ampollas y patas cortas; bruto con joroba, cabeza pequeña y brazos enormes con puños. Piel con **venas que laten** (más fuerte con furia o mecha). Las piezas arrancadas caen enteras. Mallas compartidas entre criaturas.
+- [x] **Protagonista robot** (diseño propio): placas blancas, uniones negras, visor negro liso, luces en el pecho y batería en la espalda; piernas que caminan y brazo izquierdo que baja al recargar.
+- [x] **Forma de jugar en PC sin exportar:** `build/jugar.cmd` abre el código actual de `game3d/` con Godot (evita el bloqueo de Windows a los .exe). Sin APK por ahora (pedido de Leonardo).
+- Verificación: 26/26, 60/60, 38/38, 31/31, 21/21, 14/14 y puntería sin fallos; captura en ventana a 60 FPS.
+
 ## 0.5a1 · detalle (plan [[juego-shooter/docs/brief-06|brief-06]], fase A1; OK de Leonardo 2026-12-14)
 - [x] **Desmembramiento** (Hueco y Ahogado): cada brazo y pierna tiene el 35 % de la vida; el 60 % de los impactos va a una pieza (lado según el punto del impacto; también las explosiones y los aliados). La pieza cae al suelo (máximo 24 a la vez), sale sangre oscura con mancha en el suelo y se ganan Brasas (+10 con el −12 %). Sin una pierna 60 % de velocidad y cojea; sin las dos se arrastra (30 %). Sin un brazo −50 % de daño; sin los dos muerde (−80 %).
 - [x] **Brasa con mecha por contacto:** a menos de 1,6 m del objetivo se hincha, se pone roja y pita cada vez más rápido; a los 1,5 s estalla (25 de daño en 3 m al jugador y aliados; no paga baja). Si se aleja más de 2,2 m, la mecha se reinicia. Sigue mordiendo mientras tanto.

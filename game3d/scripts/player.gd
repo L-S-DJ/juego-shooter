@@ -54,6 +54,11 @@ var _fire_cd := 0.0
 var _step_t := 0.0
 var _model: Node3D
 var _gun: MeshInstance3D
+var _r_arm_l: Node3D
+var _r_arm_r: Node3D
+var _r_leg_l: Node3D
+var _r_leg_r: Node3D
+var _walk_t := 0.0
 var _muzzle: Node3D
 var _flashlight: SpotLight3D
 var _muzzle_light: OmniLight3D
@@ -84,54 +89,32 @@ func _build() -> void:
 
 	_model = Node3D.new()
 	add_child(_model)
-	var suit := StandardMaterial3D.new()
-	suit.albedo_color = Color(0.16, 0.17, 0.19)
-	suit.roughness = 0.55
-	suit.metallic = 0.3
-	suit.normal_enabled = true
-	suit.normal_texture = Mats.noise_tex("suit_n", FastNoiseLite.TYPE_SIMPLEX, 0.2, 128, true, 3.0, 2)
+	# v0.5a3 · Robot humanoide propio: placas blancas, uniones negras, visor negro liso y luces en el pecho.
+	var white := Mats.flat("robot_white", Color(0.86, 0.87, 0.88), 0.35, 0.1)
+	var joint := Mats.flat("robot_joint", Color(0.05, 0.05, 0.06), 0.4, 0.5)
+	var visor_m := Mats.flat("robot_visor", Color(0.01, 0.01, 0.02), 0.05, 0.8)
 	var accent := Mats.flat("accent", Color(0.05, 0.3, 0.35), 0.3, 0.2, Color(0.1, 0.9, 1.0), 2.5)
-
-	var body := MeshInstance3D.new()
-	var bm := CapsuleMesh.new()
-	bm.radius = 0.36
-	bm.height = 1.4
-	body.mesh = bm
-	body.material_override = suit
-	_model.add_child(body)
-	body.position = Vector3(0, 0.85, 0)
-
-	var head := MeshInstance3D.new()
-	var hm := SphereMesh.new()
-	hm.radius = 0.24
-	hm.height = 0.48
-	head.mesh = hm
-	head.material_override = suit
-	_model.add_child(head)
-	head.position = Vector3(0, 1.68, 0)
-
-	var visor := MeshInstance3D.new()
-	var vm := BoxMesh.new()
-	vm.size = Vector3(0.34, 0.08, 0.1)
-	visor.mesh = vm
-	visor.material_override = accent
-	head.add_child(visor)
-	visor.position = Vector3(0, 0.02, -0.2)
-
-	var pack := MeshInstance3D.new()
-	var pm := BoxMesh.new()
-	pm.size = Vector3(0.5, 0.6, 0.25)
-	pack.mesh = pm
-	pack.material_override = suit
-	_model.add_child(pack)
-	pack.position = Vector3(0, 1.05, 0.33)
-	var strip := MeshInstance3D.new()
-	var sm := BoxMesh.new()
-	sm.size = Vector3(0.06, 0.45, 0.02)
-	strip.mesh = sm
-	strip.material_override = accent
-	pack.add_child(strip)
-	strip.position = Vector3(0, 0, 0.13)
+	_rpart(_model, _rbox(Vector3(0.36, 0.18, 0.24)), joint, Vector3(0, 0.95, 0))
+	_rpart(_model, _rcap(0.16, 0.45), joint, Vector3(0, 1.12, 0))
+	var chest := _rpart(_model, _rbox(Vector3(0.5, 0.38, 0.3)), white, Vector3(0, 1.38, 0))
+	for x in [-0.1, 0.1]:
+		_rpart(chest, _rbox(Vector3(0.08, 0.05, 0.02)), accent, Vector3(x, 0.06, -0.16))
+	_rpart(chest, _rbox(Vector3(0.36, 0.4, 0.14)), white, Vector3(0, -0.02, 0.2))
+	_rpart(chest, _rbox(Vector3(0.05, 0.3, 0.02)), accent, Vector3(0, -0.02, 0.28))
+	_rpart(_model, _rcap(0.06, 0.16), joint, Vector3(0, 1.62, 0))
+	var head := _rpart(_model, _rsph(0.2, 0.46), white, Vector3(0, 1.8, 0))
+	var face := _rpart(head, _rsph(0.17, 0.34), visor_m, Vector3(0, 0.0, -0.08))
+	face.scale = Vector3(1.0, 0.9, 0.7)
+	for x in [-0.3, 0.3]:
+		_rpart(_model, _rsph(0.1, 0.2), joint, Vector3(x, 1.5, 0))
+	var arm := [[_rcap(0.075, 0.38), white, -0.18], [_rsph(0.07, 0.14), joint, -0.38], [_rcap(0.07, 0.36), white, -0.56]]
+	var leg := [[_rcap(0.09, 0.45), white, -0.2], [_rsph(0.075, 0.15), joint, -0.43], [_rcap(0.08, 0.45), white, -0.65], [_rbox(Vector3(0.14, 0.08, 0.24)), joint, -0.88]]
+	_r_arm_l = _rlimb(Vector3(-0.3, 1.5, 0), arm)
+	_r_arm_r = _rlimb(Vector3(0.3, 1.5, 0), arm)
+	_r_leg_l = _rlimb(Vector3(-0.12, 0.9, 0), leg)
+	_r_leg_r = _rlimb(Vector3(0.12, 0.9, 0), leg)
+	_r_arm_r.rotation.x = -1.05
+	_r_arm_l.rotation = Vector3(-1.0, 0, -0.35)
 
 	_gun = MeshInstance3D.new()
 	_model.add_child(_gun)
@@ -165,6 +148,44 @@ func _build() -> void:
 	_muzzle_light.omni_range = 7.0
 	_muzzle_light.light_volumetric_fog_energy = 2.0
 	_muzzle.add_child(_muzzle_light)
+
+
+func _rpart(parent: Node3D, mesh: Mesh, mat: Material, pos: Vector3) -> MeshInstance3D:
+	var mi := MeshInstance3D.new()
+	mi.mesh = mesh
+	mi.material_override = mat
+	parent.add_child(mi)
+	mi.position = pos
+	return mi
+
+
+func _rlimb(at: Vector3, parts: Array) -> Node3D:
+	var pivot := Node3D.new()
+	_model.add_child(pivot)
+	pivot.position = at
+	for pt in parts:
+		_rpart(pivot, pt[0], pt[1], Vector3(0, pt[2], 0))
+	return pivot
+
+
+func _rcap(r: float, h: float) -> Mesh:
+	var m := CapsuleMesh.new()
+	m.radius = r
+	m.height = maxf(h, r * 2.0)
+	return m
+
+
+func _rsph(r: float, h: float) -> Mesh:
+	var m := SphereMesh.new()
+	m.radius = r
+	m.height = h
+	return m
+
+
+func _rbox(sz: Vector3) -> Mesh:
+	var m := BoxMesh.new()
+	m.size = sz
+	return m
 
 
 func current_item() -> Dictionary:
@@ -295,8 +316,14 @@ func _physics_process(delta: float) -> void:
 			_step_t = 0.38
 			Sfx.play("step", global_position, -10.0, 0.2)
 		_model.position.y = absf(sin(Time.get_ticks_msec() * 0.012)) * 0.05
+		_walk_t += delta * hv * 1.6
 	else:
 		_model.position.y = 0.0
+		_walk_t = lerpf(_walk_t, roundf(_walk_t / PI) * PI, delta * 10.0)
+	var sw := sin(_walk_t) * 0.6
+	_r_leg_l.rotation.x = sw
+	_r_leg_r.rotation.x = -sw
+	_r_arm_l.rotation.x = (-0.4 if reloading else -1.0) + sw * 0.1
 
 	# Orientación hacia el ratón
 	var look := aim_point - global_position

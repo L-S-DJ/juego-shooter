@@ -6,7 +6,7 @@ descripcion: Plan detallado de la parte A (arte nuevo) de v0.5 por fases, con de
 ---
 # v0.5 · Plan de arte nuevo (parte A, detallado)
 
-Este plan amplía la parte A de [[juego-shooter/docs/brief-05|brief-05]]. **Estado:** OK de Leonardo con las recomendaciones (2026-12-14). **A1 hecha** en v0.5a1; sigue A2.
+Este plan amplía la parte A de [[juego-shooter/docs/brief-05|brief-05]]. **Estado:** OK de Leonardo con las recomendaciones (2026-12-14). **A1 hecha** en v0.5a1; **A2 y A3 hechas** en v0.5a3; queda A4 (opcional, con pago) y A5.
 
 ## Objetivo
 Que el juego deje de verse genérico. Para eso, cada criatura necesita:

@@ -5,6 +5,7 @@ extends CharacterBody3D
 ## v0.4a7: la Madre lanza fango (daña y frena) y el Capataz da un pisotón de ceniza en área.
 ## v0.4c: estados por munición especial (quemadura, frío, congelación) y ataque a los aliados cercanos.
 ## v0.5a1: desmembramiento (hueco y ahogado), mecha por contacto de la brasa, furia y roca del coloso.
+## v0.5a3: modelos nuevos por código (flaco, bulbo, bruto), piel con venas que laten, extremidades de 2 tramos.
 
 signal died(enemy: Node3D)
 
@@ -33,7 +34,13 @@ const ROCK_EVERY := 8.0
 const ROCK_MIN := 6.0
 const ROCK_MAX := 15.0
 
+## Silueta por tipo (guía de estilo, A2).
+const FORM := {"hueco": "flaco", "ahogado": "flaco", "madre": "flaco", "brasa": "bulbo", "carbonero": "bulbo",
+	"coloso": "bruto", "capataz": "bruto"}
+const ARM_BASE := {"flaco": -1.1, "bulbo": -0.6, "bruto": -0.3}
+
 static var _pieces := 0
+static var _meshes := {}
 static var _stains := 0
 static var _stain_mat: StandardMaterial3D
 
@@ -47,7 +54,7 @@ const TYPES := {
 	"ahogado": {"hp": 80.0, "speed": 3.6, "damage": 14.0, "range": 1.7, "cooldown": 1.1, "scale": 1.05,
 		"skin": Color(0.16, 0.25, 0.27), "eyes": Color(0.4, 0.9, 1.0), "score": 15, "water_immune": true},
 	"carbonero": {"hp": 45.0, "speed": 5.2, "damage": 30.0, "range": 2.0, "cooldown": 99.0, "scale": 0.9,
-		"skin": Color(0.07, 0.06, 0.05), "eyes": Color(1.0, 0.55, 0.15), "score": 20, "explode": true},
+		"skin": Color(0.07, 0.06, 0.05), "eyes": Color(1.0, 0.85, 0.2), "score": 20, "explode": true},
 	"madre": {"hp": 1800.0, "speed": 2.7, "damage": 30.0, "range": 3.2, "cooldown": 1.5, "scale": 2.6,
 		"skin": Color(0.2, 0.32, 0.29), "eyes": Color(0.3, 1.0, 0.85), "score": 0, "water_immune": true,
 		"boss": "La Madre del pantano"},
@@ -110,6 +117,8 @@ var _base_emission := Color.BLACK
 var _leg_l: Node3D
 var _leg_r: Node3D
 var _base_scale := 1.0
+var _form := "flaco"
+var _arm_base := -1.1
 var limbs := {}                         # "arm_l" | "arm_r" | "leg_l" | "leg_r" → {"node", "hp"}
 var lost_legs := 0
 var lost_arms := 0
@@ -168,6 +177,9 @@ func _build(d: Dictionary) -> void:
 	_base_emission = Color(0.4, 0.1, 0.02) if kind in ["brasa", "carbonero"] else Color.BLACK
 	_mat.emission = _base_emission
 	_mat.emission_energy_multiplier = 2.0
+	# Venas que laten: textura de celdas con los bordes del color propio de la criatura.
+	_mat.emission_texture = _vein_tex(d["eyes"])
+	_mat.emission_operator = BaseMaterial3D.EMISSION_OP_ADD
 	_mat.rim_enabled = true
 	_mat.rim = 0.4
 
@@ -175,36 +187,49 @@ func _build(d: Dictionary) -> void:
 	add_child(_model)
 	_model.scale = Vector3.ONE * s
 	_base_scale = s
-
-	var body := MeshInstance3D.new()
-	var bm := CapsuleMesh.new()
-	bm.radius = 0.38
-	bm.height = 1.3
-	body.mesh = bm
-	body.material_override = _mat
-	_model.add_child(body)
-	body.position = Vector3(0, 0.95, 0)
-	body.rotation.x = 0.25
-
-	var head := MeshInstance3D.new()
-	var hm := SphereMesh.new()
-	hm.radius = 0.26
-	hm.height = 0.5
-	head.mesh = hm
-	head.material_override = _mat
-	_model.add_child(head)
-	head.position = Vector3(0, 1.62, -0.18)
-
+	_form = FORM.get(kind, "flaco")
+	_arm_base = ARM_BASE[_form]
+	var bone := Mats.flat("bone", Color(0.72, 0.68, 0.58), 0.5)
 	var eye_mat := Mats.flat("eye_%s" % kind, d["eyes"], 0.3, 0.0, d["eyes"], 8.0)
-	for x in [-0.1, 0.1]:
-		var eye := MeshInstance3D.new()
-		var em := SphereMesh.new()
-		em.radius = 0.05
-		em.height = 0.1
-		eye.mesh = em
-		eye.material_override = eye_mat
-		head.add_child(eye)
-		eye.position = Vector3(x, 0.03, -0.22)
+	var head: Node3D
+	match _form:
+		"bulbo":
+			# Bulbo hinchado sobre patas cortas; los ojos en el propio bulbo.
+			head = _part(_model, _sph(0.55, 1.0), Vector3(0, 0.85, 0))
+			for b in [Vector3(0.25, 0.45, 0.2), Vector3(-0.3, 0.35, 0.1), Vector3(0.05, 0.5, -0.2)]:
+				_part(head, _sph(0.14, 0.28), b)
+			_eyes(head, eye_mat, Vector3(0, 0.12, -0.5), 0.12)
+			_arm_l = _limb(Vector3(-0.47, 0.9, -0.1), [[_cap(0.08, 0.36), -0.15]])
+			_arm_r = _limb(Vector3(0.47, 0.9, -0.1), [[_cap(0.08, 0.36), -0.15]])
+			_leg_l = _limb(Vector3(-0.22, 0.42, 0), [[_cap(0.11, 0.44), -0.2]])
+			_leg_r = _limb(Vector3(0.22, 0.42, 0), [[_cap(0.11, 0.44), -0.2]])
+		"bruto":
+			# Bruto encorvado: joroba, cabeza pequeña y brazos enormes que llegan al suelo.
+			_part(_model, _cap(0.42, 1.1), Vector3(0, 1.0, 0), Vector3(-0.5, 0, 0))
+			_part(_model, _sph(0.4, 0.7), Vector3(0, 1.42, 0.12))
+			head = _part(_model, _sph(0.15, 0.3), Vector3(0, 1.32, -0.48))
+			_eyes(head, eye_mat, Vector3(0, 0.02, -0.13), 0.04)
+			_arm_l = _limb(Vector3(-0.52, 1.45, -0.1), [[_cap(0.16, 0.7), -0.3], [_cap(0.2, 0.7), -0.85], [_sph(0.23, 0.46), -1.25]])
+			_arm_r = _limb(Vector3(0.52, 1.45, -0.1), [[_cap(0.16, 0.7), -0.3], [_cap(0.2, 0.7), -0.85], [_sph(0.23, 0.46), -1.25]])
+			_leg_l = _limb(Vector3(-0.22, 0.56, 0.05), [[_cap(0.15, 0.58), -0.25]])
+			_leg_r = _limb(Vector3(0.22, 0.56, 0.05), [[_cap(0.15, 0.58), -0.25]])
+		_:
+			# Flaco: torso encorvado, púas de hueso en la espalda, cabeza alargada con mandíbula,
+			# brazos largos de 2 tramos con cuchilla de hueso y piernas delgadas.
+			_part(_model, _cap(0.24, 1.0), Vector3(0, 1.15, -0.05), Vector3(-0.3, 0, 0))
+			for i in 3:
+				_part(_model, _cone(0.05, 0.22), Vector3(0, 1.0 + i * 0.22, 0.2 + i * 0.03), Vector3(-0.9, 0, 0), bone)
+			head = _part(_model, _sph(0.2, 0.46), Vector3(0, 1.7, -0.32), Vector3(-0.3, 0, 0))
+			_part(head, _box(Vector3(0.22, 0.07, 0.16)), Vector3(0, -0.15, -0.1), Vector3.ZERO, bone)
+			_eyes(head, eye_mat, Vector3(0, 0.05, -0.17), 0.05)
+			var arm := [[_cap(0.07, 0.62), -0.28], [_cap(0.06, 0.6), -0.78]]
+			_arm_l = _limb(Vector3(-0.32, 1.5, -0.15), arm)
+			_arm_r = _limb(Vector3(0.32, 1.5, -0.15), arm)
+			for a in [_arm_l, _arm_r]:
+				_part(a, _cone(0.05, 0.55), Vector3(0, -1.28, 0), Vector3(PI, 0, 0), bone)
+			var leg := [[_cap(0.09, 0.46), -0.18], [_cap(0.07, 0.46), -0.5]]
+			_leg_l = _limb(Vector3(-0.15, 0.7, 0.05), leg)
+			_leg_r = _limb(Vector3(0.15, 0.7, 0.05), leg)
 
 	if is_boss:
 		# Luz propia: el jefe se ve aunque esté lejos de las luces del mapa.
@@ -217,56 +242,105 @@ func _build(d: Dictionary) -> void:
 		# Cuernos de jefe
 		var horn_mat := Mats.flat("boss_horn", Color(0.08, 0.07, 0.06), 0.5, 0.0, d["eyes"], 0.6)
 		for x in [-0.16, 0.16]:
-			var horn := MeshInstance3D.new()
-			var cm := CylinderMesh.new()
-			cm.top_radius = 0.0
-			cm.bottom_radius = 0.07
-			cm.height = 0.45
-			cm.radial_segments = 6
-			horn.mesh = cm
-			horn.material_override = horn_mat
-			head.add_child(horn)
-			horn.position = Vector3(x, 0.25, 0.0)
-			horn.rotation.z = -x * 2.5
-	_arm_l = _make_arm(-0.45)
-	_arm_r = _make_arm(0.45)
-	_leg_l = _make_leg(-0.17)
-	_leg_r = _make_leg(0.17)
+			var horn := _part(head, _cone(0.07, 0.45), Vector3(x, 0.25, 0.0), Vector3(0, 0, -x * 2.5), horn_mat)
+			horn.scale = Vector3.ONE * (1.0 / maxf(head.scale.x, 0.01))
 	if kind in DISMEMBER:
 		var lh := max_hp * LIMB_HP
 		limbs = {"arm_l": {"node": _arm_l, "hp": lh}, "arm_r": {"node": _arm_r, "hp": lh},
 			"leg_l": {"node": _leg_l, "hp": lh}, "leg_r": {"node": _leg_r, "hp": lh}}
 
 
-func _make_arm(x: float) -> Node3D:
+## Extremidad: pivote en el hombro o la cadera con tramos [malla, altura].
+func _limb(at: Vector3, parts: Array) -> Node3D:
 	var pivot := Node3D.new()
 	_model.add_child(pivot)
-	pivot.position = Vector3(x, 1.35, -0.05)
-	var arm := MeshInstance3D.new()
-	var am := CapsuleMesh.new()
-	am.radius = 0.09
-	am.height = 1.0
-	arm.mesh = am
-	arm.material_override = _mat
-	pivot.add_child(arm)
-	arm.position = Vector3(0, -0.45, -0.1)
-	pivot.rotation.x = -1.0
+	pivot.position = at
+	for pt in parts:
+		_part(pivot, pt[0], Vector3(0, pt[1], 0))
 	return pivot
 
 
-func _make_leg(x: float) -> Node3D:
-	var pivot := Node3D.new()
-	_model.add_child(pivot)
-	pivot.position = Vector3(x, 0.62, 0.0)
-	var leg := MeshInstance3D.new()
-	var lm := CapsuleMesh.new()
-	lm.radius = 0.1
-	lm.height = 0.72
-	leg.mesh = lm
-	leg.material_override = _mat
-	pivot.add_child(leg)
-	leg.position = Vector3(0, -0.3, 0)
-	return pivot
+func _part(parent: Node3D, mesh: Mesh, pos: Vector3, rot: Vector3 = Vector3.ZERO, mat: Material = null) -> MeshInstance3D:
+	var mi := MeshInstance3D.new()
+	mi.mesh = mesh
+	mi.material_override = mat if mat != null else _mat
+	parent.add_child(mi)
+	mi.position = pos
+	mi.rotation = rot
+	return mi
+
+
+func _eyes(head: Node3D, mat: Material, at: Vector3, r: float) -> void:
+	for x in [-r * 2.0, r * 2.0]:
+		_part(head, _sph(r, r * 2.0), at + Vector3(x, 0, 0), Vector3.ZERO, mat)
+
+
+## Mallas compartidas entre criaturas (se crean una sola vez).
+static func _cap(r: float, h: float) -> Mesh:
+	var k := "c%.2f_%.2f" % [r, h]
+	if not _meshes.has(k):
+		var m := CapsuleMesh.new()
+		m.radius = r
+		m.height = maxf(h, r * 2.0)
+		m.radial_segments = 10
+		m.rings = 4
+		_meshes[k] = m
+	return _meshes[k]
+
+
+static func _sph(r: float, h: float) -> Mesh:
+	var k := "s%.2f_%.2f" % [r, h]
+	if not _meshes.has(k):
+		var m := SphereMesh.new()
+		m.radius = r
+		m.height = h
+		m.radial_segments = 12
+		m.rings = 6
+		_meshes[k] = m
+	return _meshes[k]
+
+
+static func _cone(r: float, h: float) -> Mesh:
+	var k := "k%.2f_%.2f" % [r, h]
+	if not _meshes.has(k):
+		var m := CylinderMesh.new()
+		m.top_radius = 0.0
+		m.bottom_radius = r
+		m.height = h
+		m.radial_segments = 6
+		_meshes[k] = m
+	return _meshes[k]
+
+
+static func _box(sz: Vector3) -> Mesh:
+	var k := "b%s" % sz
+	if not _meshes.has(k):
+		var m := BoxMesh.new()
+		m.size = sz
+		_meshes[k] = m
+	return _meshes[k]
+
+
+## Textura de venas: bordes de celdas pintados del color de la criatura (una por color).
+static func _vein_tex(c: Color) -> NoiseTexture2D:
+	var k := "v" + c.to_html()
+	if not _meshes.has(k):
+		var n := FastNoiseLite.new()
+		n.noise_type = FastNoiseLite.TYPE_CELLULAR
+		n.frequency = 0.05
+		n.cellular_return_type = FastNoiseLite.RETURN_DISTANCE2_SUB
+		n.fractal_type = FastNoiseLite.FRACTAL_NONE
+		var g := Gradient.new()
+		g.offsets = PackedFloat32Array([0.0, 0.1, 0.22])
+		g.colors = PackedColorArray([c * 0.9, c * 0.25, Color.BLACK])
+		var t := NoiseTexture2D.new()
+		t.noise = n
+		t.width = 128
+		t.height = 128
+		t.seamless = true
+		t.color_ramp = g
+		_meshes[k] = t
+	return _meshes[k]
 
 
 func _physics_process(delta: float) -> void:
@@ -276,6 +350,7 @@ func _physics_process(delta: float) -> void:
 	_cd -= delta
 	_flash = maxf(_flash - delta * 5.0, 0.0)
 	_mat.emission = _base_emission.lerp(Color(1, 0.9, 0.8), _flash)
+	_mat.emission_energy_multiplier = (1.3 + 0.7 * sin(_t * 3.0 + _side)) * (2.0 if rage or fuse > 0.0 else 1.0)
 
 	_growl_t -= delta
 	if _growl_t <= 0.0:
@@ -382,8 +457,8 @@ func _physics_process(delta: float) -> void:
 	else:
 		_model.position.y = absf(walk) * (0.16 if lost_legs == 1 else 0.06)
 		_model.rotation.z = absf(walk) * 0.18 * (1.0 if limbs.has("leg_l") else -1.0) if lost_legs == 1 else 0.0
-		_arm_l.rotation.x = -1.1 + walk * 0.35
-		_arm_r.rotation.x = -1.1 - walk * 0.35
+		_arm_l.rotation.x = _arm_base + walk * 0.35
+		_arm_r.rotation.x = _arm_base - walk * 0.35
 		_leg_l.rotation.x = walk * 0.55
 		_leg_r.rotation.x = -walk * 0.55
 
@@ -749,13 +824,10 @@ func _stain(at: Vector3, r: float) -> void:
 func _drop_piece(node: Node3D) -> void:
 	if _pieces >= PIECES_MAX or node.get_child_count() == 0:
 		return
-	var src := node.get_child(0) as MeshInstance3D
-	var piece := MeshInstance3D.new()
-	piece.mesh = src.mesh
-	piece.material_override = src.material_override
-	piece.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	var piece := node.duplicate() as Node3D
+	piece.visible = true
 	get_parent().add_child(piece)
-	piece.global_transform = src.global_transform
+	piece.global_transform = node.global_transform
 	_pieces += 1
 	var g := piece.global_position
 	var land := Vector3(g.x + randf_range(-0.9, 0.9), 0.1 * _base_scale, g.z + randf_range(-0.9, 0.9))
