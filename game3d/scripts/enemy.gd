@@ -120,6 +120,7 @@ var _leg_l: Node3D
 var _leg_r: Node3D
 var _base_scale := 1.0
 var _form := "flaco"
+var _cs: CollisionShape3D
 var _arm_base := -1.1
 var limbs := {}                         # "arm_l" | "arm_r" | "leg_l" | "leg_r" → {"node", "hp"}
 var lost_legs := 0
@@ -169,6 +170,7 @@ func _build(d: Dictionary) -> void:
 	cs.shape = cap
 	cs.position = Vector3(0, 0.9 * s, 0)
 	add_child(cs)
+	_cs = cs
 
 	_mat = StandardMaterial3D.new()
 	_mat.albedo_color = d["skin"]
@@ -822,6 +824,8 @@ func sever(key: String) -> void:
 	limbs.erase(key)
 	if key.begins_with("leg"):
 		lost_legs += 1
+		if lost_legs == 2:
+			_crawl_shape()
 	else:
 		lost_arms += 1
 	limb_count += 1
@@ -866,6 +870,16 @@ func _stain(at: Vector3, r: float) -> void:
 	tw.tween_callback(func() -> void:
 		_stains -= 1
 		mi.queue_free())
+
+
+## Al arrastrarse el cuerpo queda tendido hacia delante: la colisión pasa a cubrirlo entero
+## (alta hasta la altura de las balas para que los disparos sigan acertando).
+func _crawl_shape() -> void:
+	var s := _base_scale
+	var box := BoxShape3D.new()
+	box.size = Vector3(0.8 * s, 1.5 * s, 1.7 * s)
+	_cs.shape = box
+	_cs.position = Vector3(0, 0.75 * s, -0.6 * s)
 
 
 func _drop_piece(node: Node3D) -> void:

@@ -8,6 +8,9 @@ descripcion: Historia de juego-shooter; la entrada más nueva arriba. Solo se a�
 
 Entrada nueva arriba. Estado actual: [[juego-shooter/ultimo-avance|último avance]].
 
+## 2026-12-14 19:20 · claude-code (Opus 5.5) · arreglo: balas que no daban al enemigo que se arrastra
+- Causa: al arrastrarse el modelo queda tendido hacia delante, pero la colisión seguía de pie en su sitio. Ahora, sin las dos piernas, la colisión pasa a una caja que cubre el cuerpo tendido (alta hasta la altura de las balas). Prueba nueva 15/15 rayos; 26/26 y 60/60 siguen en verde.
+
 ## 2026-12-14 19:00 · claude-code (Opus 5.5) · v0.5a5 detalle del Carbonero y los jefes
 - «Pasa a la siguiente etapa»: fase A5 (gratis; A4 requiere pago). Carbonero con casco y lámpara; la Madre con juncos, huevos y algas; el Capataz con casco, hombreras, cadenas y mazo. Pruebas en verde. Se juega con `build/jugar.cmd`.
 
