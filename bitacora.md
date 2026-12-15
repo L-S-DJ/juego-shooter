@@ -8,6 +8,9 @@ descripcion: Historia de juego-shooter; la entrada más nueva arriba. Solo se a�
 
 Entrada nueva arriba. Estado actual: [[juego-shooter/ultimo-avance|último avance]].
 
+## 2026-12-15 · claude-code (Opus 5.5) · traspaso
+- Nota `docs/continuar.md` con estado, reglas vigentes, pruebas, mapa del código y plan de las siguientes etapas, para seguir desde otra sesión.
+
 ## 2026-12-14 19:20 · claude-code (Opus 5.5) · arreglo: balas que no daban al enemigo que se arrastra
 - Causa: al arrastrarse el modelo queda tendido hacia delante, pero la colisión seguía de pie en su sitio. Ahora, sin las dos piernas, la colisión pasa a una caja que cubre el cuerpo tendido (alta hasta la altura de las balas). Prueba nueva 15/15 rayos; 26/26 y 60/60 siguen en verde.
 

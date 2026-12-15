@@ -29,19 +29,20 @@ descripcion: Estado del shooter: v0.4c (aliados, mesa de armero, munición espec
 - **Plan v0.5** (`docs/brief-05.md`): arte propio con desmembramiento, enemigos y protagonista nuevos, feed de comunidad, cooperativo y mods siguen como plan, sin código.
 
 ## Entregas vigentes
-- `game/` · 2D (v0.1–v0.2); `game3d/` · 3D (v0.5a5, 3 mapas); `build/` · v0.1 … v0.4a7, v0.4c, v0.4d, v0.5a1 (.exe y .apk)
-- `docs/brief-01` a `brief-04`, `docs/balance-02.md`, `docs/avance-04.md`
+- `game/` · 2D (v0.1–v0.2); `game3d/` · 3D (**v0.5a5**, 3 mapas). Se juega con `build/jugar.cmd`.
+- `build/` · v0.1 … v0.4d y v0.5a1 (.exe y .apk antiguos); pruebas en `build/pruebas/tmp_test/`.
+- `docs/brief-01` a `brief-06`, `docs/balance-02.md`, `docs/avance-04.md`, **`docs/continuar.md`** (traspaso)
 - `docs/00` a `03` · historia (borrador no aprobado), GDD, marketing, monetización
 
 ## Pendientes
-1. Leonardo: probar v0.5a5 con `build/jugar.cmd` (modelos nuevos, robot, jefes).
-2. Siguiente: 0.4b (salto) o el jefe del mapa 1; A4 (Meshy) solo con aprobación de pago.
+1. Leonardo: probar v0.5a5 con `build/jugar.cmd` (modelos nuevos, robot, jefes, enemigo que se arrastra).
 2. Fase **0.4b**: salto y salto ágil (los troncos del Sendero serán saltables).
-3. Fases 0.4d y 0.4e (incluye el jefe del mapa 1, El Guardabosques); que el generador del mapa 3 controle también la Forja y Brebajes cuando existan.
-4. Historia (sesión aparte), GDD, marketing, precios de DLC; acceso anticipado al llegar a Steam.
+3. Jefe del mapa 1, **El Guardabosques**.
+4. A4 (Meshy) solo con aprobación de pago; 0.4e (ronda especial, rendimiento); parte C de brief-05 (comunidad, cooperativo, mods) como plan.
+5. Historia (sesión aparte), GDD, marketing, precios de DLC; acceso anticipado al llegar a Steam.
 
 ## Siguiente paso
-Leonardo prueba v0.5a5 con `build/jugar.cmd`; con su visto bueno, fase 0.4b (salto).
+Para seguir desde otra sesión, leer **[[juego-shooter/docs/continuar|continuar]]** (estado, reglas, pruebas, mapa del código y plan). Con el visto bueno de Leonardo a v0.5a5: fase 0.4b (salto).
 
 ## Relacionado
 - [[juego-shooter/docs/avance-04|Avance v0.4]] · [[juego-shooter/bitacora|Bitácora]] · [[_agentes/TABLERO|Tablero]] · [[_conocimiento/godot-verificar-headless-y-prueba-de-humo|Verificar Godot]]

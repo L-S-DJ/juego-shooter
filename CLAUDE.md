@@ -25,6 +25,7 @@
 - **Modo supervivencia** (aprobado): plan `docs/brief-04.md`, avance por fases en `docs/avance-04.md` (leer antes de tocar `game3d/`). v0.4a, v0.4a2 (mapa ramificado, estructuras con compras, crítico, navegación) v0.4a3 (atascos, mapa ×3, Brasas −12 %, optimización) v0.4a4 (estilo pintado + realista, táctil), v0.4a5 (ayuda de puntería táctil, menú nuevo, mapas 2 «Aldea anegada» y 3 «Minas de ceniza»), v0.4a6 (enemigos propios, jefes y puentes de los mapas 2 y 3), v0.4a7 (armas nuevas, micro secciones, dificultad, brillo, botín que caduca) v0.4c (aliados, mesa de armero, munición especial; plan `docs/brief-05.md`) v0.4d (energía, cercas eléctricas, Cofre del núcleo, mesa de armaduras, modo de prueba) y v0.5a1 (arte nuevo fase A1: desmembramiento, mecha de la Brasa, furia y roca del Coloso; plan `docs/brief-06.md`) v0.5a3 (guía de estilo, modelos nuevos y protagonista robot) y v0.5a5 (detalle del Carbonero y los jefes) hechas; se juega con `build/jugar.cmd` (abre `game3d/` con Godot; APK en pausa) (escena de inicio: `scenes/menu.tscn`).
 - Repositorio privado en GitHub: `L-S-DJ/juego-shooter` (rama `main`), con cremita222 como colaborador. Antes de editar: `git pull`; al cerrar: commit y `git push`. No se suben `build/`, `.godot/` ni `.claude/`.
 - Pendiente: prueba de Leonardo de v0.5a5; luego 0.4b (salto) o jefe del mapa 1; A4 (Meshy) solo con pago aprobado.
+- **Para continuar desde otra sesión:** leer `docs/continuar.md` (estado, reglas vigentes, pruebas y plan).
 - Disponibilidad de Leonardo: **1 hora al día o más**.
 
 ## Reglas
