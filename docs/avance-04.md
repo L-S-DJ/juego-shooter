@@ -64,6 +64,12 @@ Pedido: mapa con ramificaciones (menos cuadrado), estructuras decorativas (choza
 ### Arte
 Estructuras hechas por código con piezas simples (mismo estilo que v0.4a). Modelos gratuitos CC0 (Kenney, Poly Haven) solo con aprobación de Leonardo.
 
+## 0.5a5 · detalle (fase A5 de [[juego-shooter/docs/brief-06|brief-06]], 2026-12-14)
+- [x] **Carbonero:** casco de minero con lámpara amarilla y bolsa de pólvora en la espalda.
+- [x] **La Madre del pantano:** corona de juncos, 4 huevos brillantes en la espalda (anuncian sus crías) y algas colgando de los brazos.
+- [x] **El Capataz de ceniza:** casco con lámpara, hombreras, 2 cadenas alrededor del torso y un mazo en la mano derecha. Los jefes ya no llevan los cuernos genéricos.
+- Sin luces nuevas (solo materiales que brillan). Pruebas anteriores en verde (26/26, 60/60, 38/38, 31/31, 21/21, 14/14, puntería).
+
 ## 0.5a3 · detalle (fases A2 y A3 de [[juego-shooter/docs/brief-06|brief-06]], 2026-12-14)
 - [x] **A2 · Guía de estilo aplicada:** brillo propio por criatura (Hueco verde, Brasa naranja, Coloso rojo, Ahogado azul, Carbonero amarillo) y 3 siluetas: **flaco** (Hueco, Ahogado, Madre), **bulbo** (Brasa, Carbonero) y **bruto** (Coloso, Capataz).
 - [x] **A3 · Modelos nuevos por código:** flaco con torso encorvado, púas de hueso, cabeza alargada con mandíbula, brazos de 2 tramos con cuchilla de hueso; bulbo hinchado con ampollas y patas cortas; bruto con joroba, cabeza pequeña y brazos enormes con puños. Piel con **venas que laten** (más fuerte con furia o mecha). Las piezas arrancadas caen enteras. Mallas compartidas entre criaturas.

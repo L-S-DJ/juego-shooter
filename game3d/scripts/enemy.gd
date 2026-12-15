@@ -5,6 +5,8 @@ extends CharacterBody3D
 ## v0.4a7: la Madre lanza fango (daña y frena) y el Capataz da un pisotón de ceniza en área.
 ## v0.4c: estados por munición especial (quemadura, frío, congelación) y ataque a los aliados cercanos.
 ## v0.5a1: desmembramiento (hueco y ahogado), mecha por contacto de la brasa, furia y roca del coloso.
+## v0.5a5: detalles propios del carbonero (casco y lámpara), la Madre (corona de juncos, huevos, algas)
+## y el Capataz (casco, hombreras, cadenas y mazo).
 ## v0.5a3: modelos nuevos por código (flaco, bulbo, bruto), piel con venas que laten, extremidades de 2 tramos.
 
 signal died(enemy: Node3D)
@@ -239,15 +241,60 @@ func _build(d: Dictionary) -> void:
 		glow.omni_range = 9.0
 		add_child(glow)
 		glow.position = Vector3(0, 5.0, 0)
-		# Cuernos de jefe
-		var horn_mat := Mats.flat("boss_horn", Color(0.08, 0.07, 0.06), 0.5, 0.0, d["eyes"], 0.6)
-		for x in [-0.16, 0.16]:
-			var horn := _part(head, _cone(0.07, 0.45), Vector3(x, 0.25, 0.0), Vector3(0, 0, -x * 2.5), horn_mat)
-			horn.scale = Vector3.ONE * (1.0 / maxf(head.scale.x, 0.01))
+	_decor(head, d["eyes"])
 	if kind in DISMEMBER:
 		var lh := max_hp * LIMB_HP
 		limbs = {"arm_l": {"node": _arm_l, "hp": lh}, "arm_r": {"node": _arm_r, "hp": lh},
 			"leg_l": {"node": _leg_l, "hp": lh}, "leg_r": {"node": _leg_r, "hp": lh}}
+
+
+## Detalles propios del Carbonero y de los jefes (sin luces nuevas: solo materiales que brillan).
+func _decor(head: Node3D, glow: Color) -> void:
+	var metal := Mats.flat("decor_metal", Color(0.13, 0.11, 0.1), 0.45, 0.7)
+	var lamp := Mats.flat("decor_lamp_%s" % kind, glow, 0.3, 0.0, glow, 7.0)
+	match kind:
+		"carbonero":
+			# Minero quemado: casco con lámpara y bolsa de pólvora en la espalda.
+			var helmet := _part(head, _sph(0.42, 0.84), Vector3(0, 0.38, 0), Vector3.ZERO, metal)
+			helmet.scale = Vector3(1.0, 0.45, 1.0)
+			_part(head, _sph(0.1, 0.2), Vector3(0, 0.42, -0.38), Vector3.ZERO, lamp)
+			_part(head, _box(Vector3(0.36, 0.3, 0.2)), Vector3(0, 0.1, 0.52), Vector3.ZERO,
+				Mats.flat("powder_bag", Color(0.3, 0.22, 0.12), 0.9))
+		"madre":
+			# Madre del pantano: corona de juncos, huevos brillantes en la espalda y algas colgando.
+			var reed := Mats.flat("reed", Color(0.16, 0.3, 0.18), 0.8)
+			for i in 7:
+				var a := TAU * i / 7.0
+				_part(head, _cone(0.03, 0.4), Vector3(cos(a) * 0.15, 0.22, sin(a) * 0.15),
+					Vector3(sin(a) * 0.4, 0, -cos(a) * 0.4), reed)
+			for e in [Vector3(-0.13, 1.15, 0.26), Vector3(0.12, 1.3, 0.28), Vector3(-0.05, 1.45, 0.24), Vector3(0.15, 1.05, 0.22)]:
+				_part(_model, _sph(0.1, 0.2), e, Vector3.ZERO, lamp)
+			var weed := Mats.flat("weed", Color(0.08, 0.18, 0.12), 0.9)
+			for arm in [_arm_l, _arm_r]:
+				for y in [-0.35, -0.7]:
+					_part(arm, _cap(0.02, 0.5), Vector3(0.06, y, 0.05), Vector3(0, 0, 0.3), weed)
+		"capataz":
+			# Capataz de ceniza: casco con lámpara, hombreras, cadenas al torso y mazo en la mano.
+			var helmet := _part(head, _sph(0.2, 0.4), Vector3(0, 0.08, 0), Vector3.ZERO, metal)
+			helmet.scale = Vector3(1.15, 0.7, 1.15)
+			_part(head, _sph(0.05, 0.1), Vector3(0, 0.1, -0.2), Vector3.ZERO, lamp)
+			for x in [-0.52, 0.52]:
+				_part(_model, _box(Vector3(0.38, 0.12, 0.38)), Vector3(x, 1.62, -0.1), Vector3(0, 0, -x * 0.6), metal)
+			for y in [0.85, 1.15]:
+				_part(_model, _torus(0.4, 0.46), Vector3(0, y, 0.02), Vector3(-0.5, 0, 0), metal)
+			_part(_arm_r, _box(Vector3(0.32, 0.28, 0.55)), Vector3(0, -1.45, 0), Vector3.ZERO, metal)
+
+
+static func _torus(inner: float, outer: float) -> Mesh:
+	var k := "t%.2f_%.2f" % [inner, outer]
+	if not _meshes.has(k):
+		var m := TorusMesh.new()
+		m.inner_radius = inner
+		m.outer_radius = outer
+		m.rings = 16
+		m.ring_segments = 6
+		_meshes[k] = m
+	return _meshes[k]
 
 
 ## Extremidad: pivote en el hombro o la cadera con tramos [malla, altura].

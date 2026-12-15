@@ -17,6 +17,7 @@ descripcion: Estado del shooter: v0.4c (aliados, mesa de armero, munición espec
 - **v0.4a7 hecha** (lista de Leonardo): botón TIRAR y ranuras táctiles, 5 armas nuevas (revólver, escopeta automática, ametralladora, francotirador, lanzagranadas), disparo automático solo al moverse, sin línea roja, la Madre lanza fango y el Capataz da pisotones, sin lluvia, botín que caduca a las 2 rondas, **micro secciones** de 2000 a 10000 Brasas, pasillos más anchos, **brillo** y **dificultad** Fácil/Normal/Extremo. Pruebas 21/21, 60/60, 14/14, 3/3. `build/v0.4a7.exe` y `build/v0.4a7.apk`; APK: `https://leonardo.tailbb8797.ts.net/v0.4a7.apk` (servidor local hasta 2 h).
 - Aviso: el Control inteligente de aplicaciones de Windows bloquea al azar los .exe nuevos sin firmar (pasó con `v0.4a.exe` y `v0.5a1.exe`). **Solución:** jugar con **`build/jugar.cmd`**, que abre el código actual de `game3d/` con el Godot instalado (sin exportar; Windows lo acepta).
 - **v0.5a3 hecha** (fases A2 y A3): guía de estilo (brillo por criatura; siluetas flaco, bulbo y bruto), modelos nuevos por código con venas que laten, y **protagonista robot**. Se juega con `build/jugar.cmd` (sin .exe ni APK).
+- **v0.5a5 hecha** (fase A5): detalles propios del Carbonero (casco y lámpara), La Madre del pantano (juncos, huevos, algas) y El Capataz de ceniza (casco, hombreras, cadenas, mazo).
 - **APK en pausa** (pedido de Leonardo, 2026-12-14): por ahora solo se hace la versión de PC.
 - **GitHub (privado):** https://github.com/L-S-DJ/juego-shooter (rama `main`). Colaborador invitado: cremita222 (escritura; debe aceptar la invitación). `build/` no se sube (los .exe pasan de 100 MB).
 - v0.1–v0.3 siguen en `build/`. Nombre del juego: por definir. Venta solo en PC; el APK es una prueba privada.
@@ -28,19 +29,19 @@ descripcion: Estado del shooter: v0.4c (aliados, mesa de armero, munición espec
 - **Plan v0.5** (`docs/brief-05.md`): arte propio con desmembramiento, enemigos y protagonista nuevos, feed de comunidad, cooperativo y mods siguen como plan, sin código.
 
 ## Entregas vigentes
-- `game/` · 2D (v0.1–v0.2); `game3d/` · 3D (v0.5a3, 3 mapas); `build/` · v0.1 … v0.4a7, v0.4c, v0.4d, v0.5a1 (.exe y .apk)
+- `game/` · 2D (v0.1–v0.2); `game3d/` · 3D (v0.5a5, 3 mapas); `build/` · v0.1 … v0.4a7, v0.4c, v0.4d, v0.5a1 (.exe y .apk)
 - `docs/brief-01` a `brief-04`, `docs/balance-02.md`, `docs/avance-04.md`
 - `docs/00` a `03` · historia (borrador no aprobado), GDD, marketing, monetización
 
 ## Pendientes
-1. Leonardo: probar v0.5a3 con `build/jugar.cmd` (modelos nuevos, robot, desmembramiento).
-2. A5 (Carbonero y jefes con más detalle) o A4 (prueba con Meshy, requiere pago); luego 0.4b (salto).
+1. Leonardo: probar v0.5a5 con `build/jugar.cmd` (modelos nuevos, robot, jefes).
+2. Siguiente: 0.4b (salto) o el jefe del mapa 1; A4 (Meshy) solo con aprobación de pago.
 2. Fase **0.4b**: salto y salto ágil (los troncos del Sendero serán saltables).
 3. Fases 0.4d y 0.4e (incluye el jefe del mapa 1, El Guardabosques); que el generador del mapa 3 controle también la Forja y Brebajes cuando existan.
 4. Historia (sesión aparte), GDD, marketing, precios de DLC; acceso anticipado al llegar a Steam.
 
 ## Siguiente paso
-Leonardo prueba v0.5a3 con `build/jugar.cmd`; con su visto bueno, fase 0.4b (salto).
+Leonardo prueba v0.5a5 con `build/jugar.cmd`; con su visto bueno, fase 0.4b (salto).
 
 ## Relacionado
 - [[juego-shooter/docs/avance-04|Avance v0.4]] · [[juego-shooter/bitacora|Bitácora]] · [[_agentes/TABLERO|Tablero]] · [[_conocimiento/godot-verificar-headless-y-prueba-de-humo|Verificar Godot]]

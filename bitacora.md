@@ -8,6 +8,9 @@ descripcion: Historia de juego-shooter; la entrada más nueva arriba. Solo se a�
 
 Entrada nueva arriba. Estado actual: [[juego-shooter/ultimo-avance|último avance]].
 
+## 2026-12-14 19:00 · claude-code (Opus 5.5) · v0.5a5 detalle del Carbonero y los jefes
+- «Pasa a la siguiente etapa»: fase A5 (gratis; A4 requiere pago). Carbonero con casco y lámpara; la Madre con juncos, huevos y algas; el Capataz con casco, hombreras, cadenas y mazo. Pruebas en verde. Se juega con `build/jugar.cmd`.
+
 ## 2026-12-14 18:30 · claude-code (Opus 5.5) · v0.5a3 guía de estilo y modelos nuevos
 - Pedido de Leonardo: avanzar las 2 versiones siguientes (A2 y A3) y una sola forma barata de jugar en PC.
 - Siluetas flaco/bulbo/bruto, venas que laten, brillo por criatura, protagonista robot. `build/jugar.cmd` abre `game3d/` con Godot, sin exportar. Pruebas anteriores en verde.
